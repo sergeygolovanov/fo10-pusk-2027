@@ -1,15 +1,18 @@
 /**
  * Точка входа: собирает сцену, состояние, табло, пульт, команду, UI и крутит requestAnimationFrame-цикл (init.md §12).
- * Этапы 1–8: диорама, воксельная ракета «UR», 16 персонажей команды, цикл и LED-табло,
- * пульт на бортике, поломка/починка, сюжетные сцены (праздник у ёлки и покраска забора)
- * и финал (отсчёт, осечка, взлёт, салют, конфетти и «HAPPY NEW YEAR 2027»).
+ * Этапы 1–9: диорама, воксельная ракета «UR», 16 персонажей команды, цикл и LED-табло,
+ * пульт на бортике, поломка/починка, сюжетные сцены (праздник у ёлки и покраска забора),
+ * финал (отсчёт, осечка, взлёт, салют, конфетти и «HAPPY NEW YEAR 2027»),
+ * фоновые события и клики по сцене с пасхалками.
  */
 import './styles.css';
 import { createAudio } from './audio';
 import { createBoard } from './board';
 import { createBreakdown } from './breakdown';
 import { createSnow } from './effects';
+import { createEventScheduler, EVENT_KINDS, type EventKind } from './events';
 import { createFinale } from './finale';
+import { createInteractions } from './interactions';
 import { createDiorama } from './props';
 import { createPult } from './pult';
 import { createRocket } from './rocket';
@@ -65,6 +68,34 @@ view.scene.add(scenes.group);
 // Финал: отсчёт, осечка, взлёт, салют, конфетти и надпись «HAPPY NEW YEAR 2027».
 const finale = createFinale();
 view.scene.add(finale.group);
+
+// Фоновые события (этап 9): только в MAKING/REPAIR, прогресс не меняют.
+// Dev-предпросмотр события: ?event=backlog|bosses|marketplace|nozzle|blizzard|idea.
+const devParams = import.meta.env.DEV ? new URLSearchParams(window.location.search) : null;
+const forcedEvent = ((): EventKind | null => {
+  const raw = devParams?.get('event');
+  return raw && (EVENT_KINDS as readonly string[]).includes(raw) ? (raw as EventKind) : null;
+})();
+const events = createEventScheduler({
+  office: diorama.office,
+  callbacks: {
+    onBacklogOverflow: () => store.backlogOverflow(),
+    onIdeaArrived: () => store.ideaArrived(),
+  },
+  forceKind: forcedEvent,
+});
+view.scene.add(events.group);
+
+// Клики по сцене и пасхалки (этап 9): карточка персонажа, тикеты BACKLOG, ёлка, луна, кулер и др.
+const interactions = createInteractions({
+  camera: view.camera,
+  domElement: view.renderer.domElement,
+  pultGroup: pult.group,
+  members: team.members,
+  tree: diorama.tree,
+  getState: () => store.state,
+});
+view.scene.add(interactions.group);
 
 const snow = createSnow();
 view.scene.add(snow.points);
@@ -141,11 +172,14 @@ function frame(now: number): void {
   rocket.update(state);
   team.update(dt, state);
   scenes.update(dt, state, elapsed);
+  diorama.tree.update(dt, elapsed);
   finale.update(dt, state, elapsed);
   board.update(state, elapsed);
   pult.update(dt, state);
+  events.update(dt, state, elapsed);
+  interactions.update(dt, state);
   breakdown.update(dt, state);
-  snow.update(dt, elapsed, finale.snowBoost(state));
+  snow.update(dt, elapsed, finale.snowBoost(state) * events.snowIntensity());
   const pullBack = state.mode === 'READY' || state.mode === 'LAUNCH' ? 1 : 0;
   view.render(dt, finale.shakeAmount(state), pullBack);
 

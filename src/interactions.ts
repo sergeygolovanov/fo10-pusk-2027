@@ -1,0 +1,622 @@
+/**
+ * Клики по сцене и пасхалки (этап 9, init.md §8.3, §10):
+ * - hover-подсказки и курсор-указатель на интерактивных объектах;
+ * - персонаж: карточка «роль (имя)» с занятием в текущей фазе и шуткой роли;
+ * - ящик BACKLOG: счётчик идей и 5 случайных шуточных тикетов;
+ * - ёлка: клик — переливы гирлянды, двойной клик — подпрыгивает;
+ * - луна: звёздный дождь; «web2»: «Мы это пережили»; ракета: подсказка «собери меня до 100%»;
+ * - забор: две чередующиеся фразы про показатели; кулер: «Бульк!» и пузырьки.
+ */
+import * as THREE from 'three';
+import { CLICKS, EVENTS, PALETTE, TEAM_CARDS, type RoleId } from './data';
+import { LAYOUT } from './diorama/layout';
+import type { TreeHandle } from './diorama/tree';
+import { createVoxelParticlePool } from './effects';
+import type { GameState } from './state';
+import type { TeamMember } from './team';
+
+export type PickKind = 'member' | 'tree' | 'backlog' | 'moon' | 'web2' | 'rocket' | 'fence' | 'cooler';
+
+export interface InteractionDeps {
+  readonly camera: THREE.PerspectiveCamera;
+  readonly domElement: HTMLElement;
+  /** Группа пульта: перекрывает объекты сцены (клик по кнопке не должен задевать ракету за ней). */
+  readonly pultGroup: THREE.Object3D;
+  readonly members: readonly TeamMember[];
+  readonly tree: TreeHandle;
+  readonly getState: () => Readonly<GameState>;
+}
+
+export interface InteractionsView {
+  readonly group: THREE.Group;
+  update(dt: number, state: Readonly<GameState>): void;
+  dispose(): void;
+}
+
+interface PickHit {
+  readonly kind: PickKind;
+  readonly memberIndex: number;
+  readonly point: THREE.Vector3;
+}
+
+interface PointerDown {
+  readonly pointerId: number;
+  readonly x: number;
+  readonly y: number;
+  readonly time: number;
+}
+
+interface Toast {
+  readonly el: HTMLDivElement;
+  life: number;
+  readonly total: number;
+  readonly x: number;
+  readonly y: number;
+}
+
+const PULT_CLICK_MOVE_PX = CLICKS.clickMaxMovePx;
+const PULT_CLICK_MS = CLICKS.clickMaxMs;
+
+function pickColor(list: readonly number[], fallback: number): number {
+  return list[Math.floor(Math.random() * list.length)] ?? fallback;
+}
+
+function rand(min: number, max: number): number {
+  return min + Math.random() * (max - min);
+}
+
+export function createInteractions(deps: InteractionDeps): InteractionsView {
+  const { camera, domElement, pultGroup, members, tree, getState } = deps;
+  const group = new THREE.Group();
+  group.name = 'interactions';
+
+  const disposables: { dispose(): void }[] = [];
+  const track = <T extends { dispose(): void }>(item: T): T => {
+    disposables.push(item);
+    return item;
+  };
+
+  // -------------------------------------------------------------------------
+  // Невидимые прокси-объекты для raycast (материал visible=false не рисуется)
+  // -------------------------------------------------------------------------
+  const proxyMat = track(new THREE.MeshBasicMaterial({ visible: false }));
+  const proxies: THREE.Mesh[] = [];
+  const addProxy = (kind: PickKind, mesh: THREE.Mesh, memberIndex = -1): void => {
+    mesh.userData.pickKind = kind;
+    mesh.userData.memberIndex = memberIndex;
+    mesh.material = proxyMat;
+    proxies.push(mesh);
+    group.add(mesh);
+  };
+
+  const boxProxy = (kind: PickKind, w: number, h: number, d: number, x: number, y: number, z: number): void => {
+    const geometry = track(new THREE.BoxGeometry(w, h, d));
+    const mesh = new THREE.Mesh(geometry, proxyMat);
+    mesh.position.set(x, y, z);
+    addProxy(kind, mesh);
+  };
+
+  // Персонажи: по сфере на каждого, позиции обновляются каждый кадр.
+  const memberGeo = track(new THREE.SphereGeometry(0.95, 10, 8));
+  const memberProxies: THREE.Mesh[] = [];
+  for (let index = 0; index < members.length; index += 1) {
+    const mesh = new THREE.Mesh(memberGeo, proxyMat);
+    addProxy('member', mesh, index);
+    memberProxies.push(mesh);
+  }
+
+  // Ёлка, BACKLOG, кулер, луна, web2, ракета, забор.
+  boxProxy('tree', 4.9, 8.4, 4.9, LAYOUT.tree.x, 4.2, LAYOUT.tree.z);
+  boxProxy('backlog', 2.7, 2.5, 2.7, LAYOUT.backlog.x, 1.1, LAYOUT.backlog.z);
+  const coolerX = LAYOUT.coffee.x - 0.96;
+  const coolerY = 1.62;
+  const coolerZ = LAYOUT.coffee.z;
+  boxProxy('cooler', 0.8, 1.7, 0.8, coolerX, coolerY, coolerZ);
+  const moonGeo = track(new THREE.SphereGeometry(4.8, 12, 8));
+  const moonMesh = new THREE.Mesh(moonGeo, proxyMat);
+  moonMesh.position.set(CLICKS.moonPosition.x, CLICKS.moonPosition.y, CLICKS.moonPosition.z);
+  addProxy('moon', moonMesh);
+  boxProxy('web2', 3.0, 1.9, 0.9, LAYOUT.web2.x, 0.92, LAYOUT.web2.z - 0.25);
+  const pad = LAYOUT.repairPad;
+  const rocketGeo = track(new THREE.CylinderGeometry(1.0, 2.7, 12.5, 8));
+  const rocketMesh = new THREE.Mesh(rocketGeo, proxyMat);
+  rocketMesh.position.set(pad.x, 6.4, pad.z);
+  addProxy('rocket', rocketMesh);
+  // Забор: задняя стена с показателями (без зоны табло — оно выше забора).
+  boxProxy('fence', 35.6, 4.3, 0.9, 0, 2.12, LAYOUT.fenceZ + 0.2);
+
+  // -------------------------------------------------------------------------
+  // Частицы пасхалок: звёздный дождь с луны и пузырьки кулера
+  // -------------------------------------------------------------------------
+  const pool = createVoxelParticlePool(
+    EVENTS.capacities.misc,
+    new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false }),
+    'click-particles',
+  );
+  group.add(pool.mesh);
+
+  const spawnStarRain = (): void => {
+    const m = CLICKS.moonPosition;
+    for (let i = 0; i < CLICKS.moonRainCount; i += 1) {
+      pool.spawn({
+        x: m.x + rand(-3.4, 3.4),
+        y: m.y + rand(-3.2, 2.8),
+        z: m.z + rand(-3.4, 3.4),
+        vx: rand(3.4, 8.6),
+        vy: rand(-1.6, 1.2),
+        vz: rand(3.4, 8.6),
+        size: rand(0.5, 0.9),
+        color: pickColor(EVENTS.colors.stars, PALETTE.gold),
+        life: rand(2.0, 3.0),
+        gravity: 3.6,
+        drag: 0.22,
+        spin: 2.6,
+        fade: 0.32,
+        ground: -60,
+      });
+    }
+  };
+
+  const spawnBubbles = (): void => {
+    for (let i = 0; i < CLICKS.bubblesCount; i += 1) {
+      pool.spawn({
+        x: coolerX + rand(-0.22, 0.22),
+        y: coolerY + rand(0.35, 0.65),
+        z: coolerZ + rand(-0.22, 0.22),
+        vx: rand(-0.18, 0.18),
+        vy: rand(0.85, 1.7),
+        vz: rand(-0.18, 0.18),
+        size: rand(0.1, 0.18),
+        color: pickColor(EVENTS.colors.bubbles, PALETTE.ice),
+        life: rand(0.8, 1.35),
+        gravity: 0,
+        drag: 0.55,
+        spin: 2.4,
+        fade: 0.45,
+        ground: -10,
+      });
+    }
+  };
+
+  // -------------------------------------------------------------------------
+  // DOM: подсказка hover, карточка, всплывающие фразы
+  // -------------------------------------------------------------------------
+  const tip = document.createElement('div');
+  tip.className = 'scene-tip';
+  tip.hidden = true;
+  document.body.appendChild(tip);
+
+  const card = document.createElement('div');
+  card.className = 'scene-card';
+  card.hidden = true;
+  document.body.appendChild(card);
+
+  const toasts: Toast[] = [];
+  const showToast = (text: string, x: number, y: number): void => {
+    const el = document.createElement('div');
+    el.className = 'scene-toast';
+    el.textContent = text;
+    document.body.appendChild(el);
+    const total = CLICKS.toastSeconds;
+    toasts.push({ el, life: total, total, x, y });
+  };
+
+  // -------------------------------------------------------------------------
+  // Raycast: прокси сцены, перекрытые пультом
+  // -------------------------------------------------------------------------
+  const raycaster = new THREE.Raycaster();
+  const pointerNdc = new THREE.Vector2();
+  let pointerX = 0;
+  let pointerY = 0;
+  let hovered: PickHit | null = null;
+  let down: PointerDown | null = null;
+  let fenceToggle = false;
+  let lastState: Readonly<GameState> = getState();
+
+  const pickAt = (clientX: number, clientY: number): { hit: PickHit | null; blockedByPult: boolean } => {
+    const rect = domElement.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return { hit: null, blockedByPult: false };
+    pointerNdc.set(
+      ((clientX - rect.left) / rect.width) * 2 - 1,
+      -(((clientY - rect.top) / rect.height) * 2 - 1),
+    );
+    raycaster.setFromCamera(pointerNdc, camera);
+    const hits = raycaster.intersectObjects(proxies, false);
+    const first = hits[0];
+    if (!first) return { hit: null, blockedByPult: false };
+    const pultHits = raycaster.intersectObject(pultGroup, true);
+    const pultHit = pultHits[0];
+    if (pultHit && pultHit.distance < first.distance - 0.05) {
+      return { hit: null, blockedByPult: true };
+    }
+    const kind = first.object.userData.pickKind as PickKind | undefined;
+    if (!kind) return { hit: null, blockedByPult: false };
+    const memberIndex = typeof first.object.userData.memberIndex === 'number' ? first.object.userData.memberIndex : -1;
+    return { hit: { kind, memberIndex, point: first.point.clone() }, blockedByPult: false };
+  };
+
+  const hoverText = (hit: PickHit, state: Readonly<GameState>): string | null => {
+    switch (hit.kind) {
+      case 'member':
+        return members[hit.memberIndex]?.label ?? null;
+      case 'backlog':
+        return `${CLICKS.hover.backlogPrefix}${state.counters.ideas}`;
+      case 'tree':
+        return CLICKS.hover.tree;
+      case 'rocket':
+        return CLICKS.hover.rocket;
+      case 'fence':
+        return CLICKS.hover.fence;
+      case 'web2':
+        return CLICKS.hover.web2;
+      case 'cooler':
+        return CLICKS.hover.cooler;
+      case 'moon':
+        return null;
+    }
+  };
+
+  const refreshTip = (): void => {
+    if (!hovered) {
+      if (!tip.hidden) tip.hidden = true;
+      return;
+    }
+    const text = hoverText(hovered, lastState);
+    if (text === null) {
+      if (!tip.hidden) tip.hidden = true;
+      return;
+    }
+    if (tip.textContent !== text) tip.textContent = text;
+    tip.hidden = false;
+    const margin = 8;
+    const offset = 16;
+    const width = tip.offsetWidth;
+    const height = tip.offsetHeight;
+    const left = Math.min(pointerX + offset, window.innerWidth - width - margin);
+    const top = Math.min(pointerY + offset + 4, window.innerHeight - height - margin);
+    tip.style.left = `${Math.max(margin, left)}px`;
+    tip.style.top = `${Math.max(margin, top)}px`;
+  };
+
+  // -------------------------------------------------------------------------
+  // Карточка: персонаж или BACKLOG
+  // -------------------------------------------------------------------------
+  type CardMode = 'none' | 'member' | 'backlog';
+  let cardMode: CardMode = 'none';
+  let cardMember = -1;
+  let cardLife = 0;
+
+  const hideCard = (): void => {
+    cardMode = 'none';
+    cardMember = -1;
+    card.hidden = true;
+  };
+
+  const openMemberCard = (memberIndex: number, state: Readonly<GameState>): void => {
+    const member = members[memberIndex];
+    if (!member) return;
+    const busy = TEAM_CARDS.busy[member.role as RoleId][state.mode];
+    const joke = TEAM_CARDS.jokes[member.role as RoleId];
+    card.innerHTML = '';
+    const close = document.createElement('button');
+    close.type = 'button';
+    close.className = 'scene-card__close';
+    close.textContent = CLICKS.card.close;
+    close.setAttribute('aria-label', 'Закрыть карточку');
+    close.addEventListener('click', (event) => {
+      event.stopPropagation();
+      hideCard();
+    });
+    const title = document.createElement('h3');
+    title.className = 'scene-card__title';
+    title.textContent = member.label;
+    const busyLine = document.createElement('p');
+    busyLine.className = 'scene-card__line';
+    busyLine.textContent = `${CLICKS.card.busyLabel}${busy}`;
+    const jokeLine = document.createElement('p');
+    jokeLine.className = 'scene-card__line scene-card__joke';
+    jokeLine.textContent = `${CLICKS.card.jokeLabel}${joke}`;
+    card.append(close, title, busyLine, jokeLine);
+    cardMode = 'member';
+    cardMember = memberIndex;
+    cardLife = CLICKS.cardSeconds;
+    card.hidden = false;
+  };
+
+  const openBacklogCard = (state: Readonly<GameState>): void => {
+    // 5 случайных тикетов без повторов.
+    const poolTickets = [...CLICKS.tickets];
+    const chosen: string[] = [];
+    for (let i = 0; i < 5 && poolTickets.length > 0; i += 1) {
+      const index = Math.floor(Math.random() * poolTickets.length);
+      const [picked] = poolTickets.splice(index, 1);
+      if (picked) chosen.push(picked);
+    }
+    card.innerHTML = '';
+    const close = document.createElement('button');
+    close.type = 'button';
+    close.className = 'scene-card__close';
+    close.textContent = CLICKS.card.close;
+    close.setAttribute('aria-label', 'Закрыть карточку');
+    close.addEventListener('click', (event) => {
+      event.stopPropagation();
+      hideCard();
+    });
+    const title = document.createElement('h3');
+    title.className = 'scene-card__title';
+    title.textContent = CLICKS.card.backlogTitle;
+    const ideas = document.createElement('p');
+    ideas.className = 'scene-card__line';
+    ideas.textContent = `${CLICKS.card.ideasLabel}${state.counters.ideas}`;
+    const ticketsTitle = document.createElement('p');
+    ticketsTitle.className = 'scene-card__line scene-card__joke';
+    ticketsTitle.textContent = CLICKS.card.ticketsLabel;
+    const list = document.createElement('ul');
+    list.className = 'scene-card__tickets';
+    for (const ticket of chosen) {
+      const li = document.createElement('li');
+      li.textContent = `${CLICKS.tips.ticketPrefix}${ticket}`;
+      list.appendChild(li);
+    }
+    card.append(close, title, ideas, ticketsTitle, list);
+    cardMode = 'backlog';
+    cardMember = -1;
+    cardLife = CLICKS.cardSeconds;
+    card.hidden = false;
+  };
+
+  const projectToScreen = (x: number, y: number, z: number): { sx: number; sy: number; visible: boolean } => {
+    const v = new THREE.Vector3(x, y, z).project(camera);
+    return {
+      sx: (v.x * 0.5 + 0.5) * window.innerWidth,
+      sy: (1 - (v.y * 0.5 + 0.5)) * window.innerHeight,
+      visible: v.z <= 1 && v.z >= -1,
+    };
+  };
+
+  const updateCardPosition = (): void => {
+    if (cardMode === 'none') return;
+    let worldX: number = LAYOUT.backlog.x;
+    let worldY = 3.1;
+    let worldZ: number = LAYOUT.backlog.z;
+    if (cardMode === 'member') {
+      const member = members[cardMember];
+      if (!member) {
+        hideCard();
+        return;
+      }
+      worldX = member.position.x;
+      worldY = member.position.y + 3.6;
+      worldZ = member.position.z;
+    }
+    const { sx, sy, visible } = projectToScreen(worldX, worldY, worldZ);
+    if (!visible) {
+      card.style.visibility = 'hidden';
+      return;
+    }
+    card.style.visibility = 'visible';
+    const margin = 10;
+    const width = card.offsetWidth || 300;
+    const height = card.offsetHeight || 150;
+    const left = Math.min(Math.max(margin, sx - width / 2), window.innerWidth - width - margin);
+    const top = Math.min(Math.max(margin, sy - height - 14), window.innerHeight - height - margin);
+    card.style.left = `${left}px`;
+    card.style.top = `${top}px`;
+  };
+
+  // -------------------------------------------------------------------------
+  // Клики
+  // -------------------------------------------------------------------------
+  const handleClick = (hit: PickHit | null, state: Readonly<GameState>): void => {
+    if (!hit) {
+      hideCard();
+      return;
+    }
+    const proj = (x: number, y: number, z: number): [number, number] => {
+      const p = projectToScreen(x, y, z);
+      return [p.sx, p.sy];
+    };
+    switch (hit.kind) {
+      case 'member':
+        openMemberCard(hit.memberIndex, state);
+        break;
+      case 'backlog':
+        openBacklogCard(state);
+        break;
+      case 'tree': {
+        tree.pulseFlash(CLICKS.treePulseSeconds, CLICKS.treePulseStrength);
+        const [sx, sy] = proj(LAYOUT.tree.x, 7.4, LAYOUT.tree.z);
+        showToast(CLICKS.tips.tree, sx, sy);
+        break;
+      }
+      case 'moon': {
+        spawnStarRain();
+        const [sx, sy] = proj(CLICKS.moonPosition.x, CLICKS.moonPosition.y - 4.5, CLICKS.moonPosition.z);
+        showToast(CLICKS.tips.moon, sx, sy);
+        break;
+      }
+      case 'web2': {
+        const [sx, sy] = proj(LAYOUT.web2.x, 2.1, LAYOUT.web2.z);
+        showToast(CLICKS.tips.web2, sx, sy);
+        break;
+      }
+      case 'rocket': {
+        const [sx, sy] = proj(pad.x, 11.2, pad.z);
+        showToast(CLICKS.tips.rocket, sx, sy);
+        break;
+      }
+      case 'fence': {
+        const phrase = CLICKS.fencePhrases[fenceToggle ? 1 : 0] ?? CLICKS.fencePhrases[0];
+        fenceToggle = !fenceToggle;
+        const [sx, sy] = proj(hit.point.x, Math.min(hit.point.y + 1.2, 4.8), hit.point.z);
+        showToast(phrase, sx, sy);
+        break;
+      }
+      case 'cooler': {
+        spawnBubbles();
+        const [sx, sy] = proj(coolerX, coolerY + 1.2, coolerZ);
+        showToast(CLICKS.tips.cooler, sx, sy);
+        break;
+      }
+    }
+  };
+
+  const onPointerDown = (event: PointerEvent): void => {
+    if (event.button !== 0) return;
+    pointerX = event.clientX;
+    pointerY = event.clientY;
+    down = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, time: performance.now() };
+  };
+
+  const onPointerMove = (event: PointerEvent): void => {
+    pointerX = event.clientX;
+    pointerY = event.clientY;
+    if (down && event.pointerId === down.pointerId) {
+      const moved = Math.hypot(event.clientX - down.x, event.clientY - down.y);
+      if (moved > PULT_CLICK_MOVE_PX) {
+        // Это вращение камеры, а не клик по объекту.
+        down = null;
+        hovered = null;
+        refreshTip();
+      }
+      return;
+    }
+    if (event.pointerType === 'touch') {
+      hovered = null;
+      refreshTip();
+      return;
+    }
+    const picked = pickAt(event.clientX, event.clientY);
+    if (picked.blockedByPult) {
+      hovered = null;
+      refreshTip();
+      return;
+    }
+    const prevKind = hovered?.kind ?? null;
+    hovered = picked.hit;
+    if (hovered) domElement.style.cursor = 'pointer';
+    else if (prevKind !== null && domElement.style.cursor === 'pointer') domElement.style.cursor = '';
+    refreshTip();
+  };
+
+  const onPointerUp = (event: PointerEvent): void => {
+    pointerX = event.clientX;
+    pointerY = event.clientY;
+    if (down && event.pointerId === down.pointerId) {
+      const elapsed = performance.now() - down.time;
+      const moved = Math.hypot(event.clientX - down.x, event.clientY - down.y);
+      down = null;
+      if (moved <= PULT_CLICK_MOVE_PX && elapsed <= PULT_CLICK_MS) {
+        const picked = pickAt(event.clientX, event.clientY);
+        if (!picked.blockedByPult) handleClick(picked.hit, getState());
+      }
+    }
+    if (event.pointerType !== 'touch') {
+      const picked = pickAt(event.clientX, event.clientY);
+      hovered = picked.blockedByPult ? null : picked.hit;
+      if (hovered) domElement.style.cursor = 'pointer';
+      refreshTip();
+    }
+  };
+
+  const onPointerCancel = (): void => {
+    down = null;
+    hovered = null;
+    refreshTip();
+  };
+
+  const onPointerLeave = (): void => {
+    if (!down) {
+      hovered = null;
+      refreshTip();
+      if (domElement.style.cursor === 'pointer') domElement.style.cursor = '';
+    }
+  };
+
+  /** Двойной клик по ёлке (пасхалка) — перехватываем в capture, чтобы не сработал возврат камеры. */
+  const onDoubleClick = (event: MouseEvent): void => {
+    const picked = pickAt(event.clientX, event.clientY);
+    if (picked.blockedByPult || picked.hit?.kind !== 'tree') return;
+    tree.jump();
+    const p = projectToScreen(LAYOUT.tree.x, 8.6, LAYOUT.tree.z);
+    showToast(CLICKS.tips.treeJump, p.sx, p.sy);
+    event.stopPropagation();
+    event.preventDefault();
+  };
+
+  domElement.addEventListener('pointerdown', onPointerDown);
+  domElement.addEventListener('pointermove', onPointerMove);
+  domElement.addEventListener('pointerup', onPointerUp);
+  domElement.addEventListener('pointercancel', onPointerCancel);
+  domElement.addEventListener('pointerleave', onPointerLeave);
+  domElement.addEventListener('dblclick', onDoubleClick, true);
+
+  // -------------------------------------------------------------------------
+  // Кадр
+  // -------------------------------------------------------------------------
+  const update = (dt: number, state: Readonly<GameState>): void => {
+    lastState = state;
+    // Прокси персонажей следуют за чиби.
+    for (let i = 0; i < members.length; i += 1) {
+      const member = members[i];
+      const mesh = memberProxies[i];
+      if (!member || !mesh) continue;
+      mesh.position.set(member.position.x, member.position.y + 1.25, member.position.z);
+    }
+
+    // Лёгкое мерцание гирлянды при наведении на ёлку (init.md §8.3).
+    if (hovered?.kind === 'tree') {
+      tree.pulseFlash(CLICKS.treeHoverPulseSeconds, CLICKS.treeHoverStrength);
+    }
+    if (hovered?.kind === 'backlog') refreshTip();
+
+    // Карточка: таймер жизни и следование за 3D-точкой.
+    if (cardMode !== 'none') {
+      cardLife -= dt;
+      if (cardLife <= 0) hideCard();
+      else updateCardPosition();
+    }
+
+    // Всплывающие фразы: поднимаются вверх и тают.
+    for (let i = toasts.length - 1; i >= 0; i -= 1) {
+      const toast = toasts[i];
+      if (!toast) continue;
+      toast.life -= dt;
+      if (toast.life <= 0) {
+        toast.el.remove();
+        toasts.splice(i, 1);
+        continue;
+      }
+      const k = 1 - toast.life / toast.total;
+      toast.el.style.transform = `translate(-50%, calc(-50% - ${(k * 34).toFixed(1)}px))`;
+      toast.el.style.opacity = String(Math.min(1, (1 - k) * 2.4));
+    }
+    for (const toast of toasts) {
+      toast.el.style.left = `${Math.min(Math.max(10, toast.x), window.innerWidth - 10)}px`;
+      toast.el.style.top = `${Math.min(Math.max(10, toast.y), window.innerHeight - 10)}px`;
+    }
+
+    pool.update(dt);
+  };
+
+  return {
+    group,
+    update,
+    dispose(): void {
+      domElement.removeEventListener('pointerdown', onPointerDown);
+      domElement.removeEventListener('pointermove', onPointerMove);
+      domElement.removeEventListener('pointerup', onPointerUp);
+      domElement.removeEventListener('pointercancel', onPointerCancel);
+      domElement.removeEventListener('pointerleave', onPointerLeave);
+      domElement.removeEventListener('dblclick', onDoubleClick, true);
+      tip.remove();
+      card.remove();
+      for (const toast of toasts) toast.el.remove();
+      toasts.length = 0;
+      pool.dispose();
+      for (const item of disposables) item.dispose();
+      disposables.length = 0;
+      group.removeFromParent();
+    },
+  };
+}

@@ -63,7 +63,8 @@ const LAUNCH_TOTAL = TIMINGS.launchSeconds + TIMINGS.afterLaunchSeconds;
 
 /**
  * Машина состояний цикла с подписчиками.
- * Публичные команды пульта: cycleSpeed() (УСКОРИТЬ), breakRocket() (СЛОМАТЬ), reset() (СБРОС).
+ * Публичные команды пульта: cycleSpeed() (УСКОРИТЬСЯ), breakRocket() (СЛОМАТЬ), reset() (СБРОС).
+ * Счётчики идей меняют только фоновые события: backlogOverflow() и ideaArrived().
  */
 export class GameStore {
   #state: GameState = createInitialState();
@@ -167,6 +168,30 @@ export class GameStore {
     const s = this.#state;
     if (s.mode === 'RESET' || s.mode === 'BREAK') return;
     this.#enterBreak(s);
+  }
+
+  /**
+   * Фоновое событие «Backlog overflow»: ящик переполнился, счётчик идей сбрасывается в 0
+   * (init.md §8.2). Прогресс не меняется; в сюжетных фазах игнорируется.
+   */
+  backlogOverflow(): void {
+    const s = this.#state;
+    if (s.mode !== 'MAKING' && s.mode !== 'REPAIR') return;
+    this.#set({ ...s, counters: { ...s.counters, ideas: 0 } });
+  }
+
+  /**
+   * Фоновое событие «Идея прилетела»: +1 идея (при переполнении — снова 0), прогресс не меняется.
+   * В сюжетных фазах игнорируется.
+   */
+  ideaArrived(): void {
+    const s = this.#state;
+    if (s.mode !== 'MAKING' && s.mode !== 'REPAIR') return;
+    const ideas = s.counters.ideas + 1;
+    this.#set({
+      ...s,
+      counters: { ...s.counters, ideas: ideas >= IDEAS.backlogCapacity ? 0 : ideas },
+    });
   }
 
   /** СБРОС: всё на стартовые условия; прогресс плавно рассыпается к нулю за resetSeconds. */

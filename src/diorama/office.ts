@@ -1,10 +1,11 @@
 /**
  * D. Офис PO (init.md §5): стеклянная будка на 2-м уровне — постамент,
  * каркас с лестницей, прозрачные стены, крыша со снегом, стол, кресло
- * и большой экран «БОЛЬШИЕ БОССЫ».
+ * и большой экран «БОЛЬШИЕ БОССЫ». Экран умеет светиться на созвоне (фоновое событие).
  */
 import * as THREE from 'three';
 import { DIORAMA_TEXTS, PALETTE } from '../data';
+import { makeRadialTexture } from '../effects';
 import { createCanvasTexture } from '../labels';
 import type { Voxel } from '../voxel';
 import type { Kit } from './kit';
@@ -48,7 +49,12 @@ function drawPoScreen(ctx: CanvasRenderingContext2D, w: number, h: number): void
   ctx.fillText(DIORAMA_TEXTS.poScreenSub, w / 2, h / 2 + 46);
 }
 
-export function buildOffice(kit: Kit): void {
+export interface OfficeHandle {
+  /** Созвон с большими боссами: amount 0..1 — экран светится и пульсирует (фоновое событие). */
+  setCall(amount: number, time: number): void;
+}
+
+export function buildOffice(kit: Kit): OfficeHandle {
   const { x, z } = LAYOUT.office;
   const floorY = LAYOUT.officeFloorY;
 
@@ -136,6 +142,53 @@ export function buildOffice(kit: Kit): void {
   const screenTexture = createCanvasTexture(512, 256, drawPoScreen);
   kit.labelMesh(screenTexture, 3.2, 1.6, x, floorY + 2.15, z - OFFICE_D / 2 + 0.04);
 
+  // Свечение экрана на созвоне: аддитивный спрайт перед экраном (включает событие).
+  const glowTexture = makeRadialTexture(
+    [
+      [0, 'rgba(140,220,255,0.95)'],
+      [0.45, 'rgba(92,200,255,0.45)'],
+      [1, 'rgba(92,200,255,0)'],
+    ],
+    128,
+  );
+  const glowMaterial = new THREE.SpriteMaterial({
+    map: glowTexture,
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    toneMapped: false,
+    opacity: 0,
+  });
+  const glow = new THREE.Sprite(glowMaterial);
+  glow.name = 'office-screen-glow';
+  glow.position.set(x, floorY + 2.15, z - OFFICE_D / 2 + 0.35);
+  glow.scale.set(5.4, 3.4, 1);
+  glow.visible = false;
+  kit.group.add(glow);
+  kit.track(() => {
+    glow.removeFromParent();
+    glowTexture.dispose();
+    glowMaterial.dispose();
+  });
+
+  let glowVisible = false;
+  const setCall = (amount: number, time: number): void => {
+    const k = Math.min(1, Math.max(0, amount));
+    if (k <= 0.01) {
+      if (glowVisible) {
+        glow.visible = false;
+        glowVisible = false;
+      }
+      return;
+    }
+    const pulse = 0.55 + 0.45 * Math.abs(Math.sin(time * 6.5));
+    glowMaterial.opacity = k * 0.62 * pulse;
+    const scale = 5.0 + 0.6 * pulse;
+    glow.scale.set(scale, scale * 0.63, 1);
+    glow.visible = true;
+    glowVisible = true;
+  };
+
   // Мебель: стол, кресло, светящийся монитор, кружка и бумаги.
   const furniture: Voxel[] = [];
   const push = (gx: number, gy: number, gz: number, color: number, glow = false): void => {
@@ -170,4 +223,6 @@ export function buildOffice(kit: Kit): void {
   push(1, 0, -1, PALETTE.metalLight);
 
   kit.voxels(furniture, FURNITURE_SIZE, x, floorY, z);
+
+  return { setCall };
 }

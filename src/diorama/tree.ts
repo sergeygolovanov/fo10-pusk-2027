@@ -4,15 +4,21 @@
  * Умеет вспыхивать переливами в празднике (setFlash, init.md §9.4).
  */
 import * as THREE from 'three';
-import { PALETTE, SCENES } from '../data';
+import { CLICKS, PALETTE, SCENES } from '../data';
 import { createBlobShadow } from '../effects';
 import type { Voxel } from '../voxel';
 import type { Kit } from './kit';
 import { LAYOUT } from './layout';
 
 export interface TreeHandle {
-  /** Вспышка гирлянды: amount 0 — обычный режим, 1 — переливы всеми цветами и усиленная яркость. */
+  /** Базовый сигнал сцен: amount 0 — обычный режим, 1 — переливы всеми цветами (вызывает scenes.ts). */
   setFlash(amount: number, time: number): void;
+  /** Разовый перелив гирлянды от клика или наведения: длится seconds с силой strength (0..1). */
+  pulseFlash(seconds: number, strength?: number): void;
+  /** Пасхалка: двойной клик по ёлке — подпрыгивает. */
+  jump(): void;
+  /** Применяет переливы и подпрыгивание (вызывать раз в кадр после scenes.update). */
+  update(dt: number, time: number): void;
 }
 
 const TREE_SIZE = 0.62;
@@ -119,8 +125,16 @@ export function buildTree(kit: Kit): TreeHandle {
   const flashCfg = SCENES.celebrate.treeFlash;
   const flashColor = new THREE.Color();
   let flashing = false;
+  /** Базовый уровень перелива от сцен (праздник/финал) и разовый импульс от клика. */
+  let baseAmount = 0;
+  let pulseRemaining = 0;
+  let pulseSeconds = 0.001;
+  let pulseStrength = 0;
+  /** Подпрыгивание: прошло секунд (jumpTime < 0 — не прыгает). */
+  let jumpTime = -1;
+  const baseTreeY = treeGroup.position.y;
 
-  const setFlash = (amount: number, time: number): void => {
+  const applyFlash = (amount: number, time: number): void => {
     const mesh = glowMesh;
     if (!mesh || !originalColors || !mesh.instanceColor) return;
     const array = mesh.instanceColor.array as Float32Array;
@@ -148,6 +162,46 @@ export function buildTree(kit: Kit): TreeHandle {
     }
     mesh.instanceColor.needsUpdate = true;
     flashing = true;
+  };
+
+  const setFlash = (amount: number, time: number): void => {
+    // Запоминаем базовый сигнал; применяем в update() вместе с импульсами от кликов.
+    baseAmount = amount;
+    void time;
+  };
+
+  const pulseFlash = (seconds: number, strength = 0.8): void => {
+    // Не даём короткому импульсу наведения сбить длинный перелив от клика.
+    if (pulseRemaining > seconds && pulseStrength > strength) return;
+    pulseSeconds = Math.max(0.001, seconds);
+    pulseRemaining = Math.max(pulseRemaining, seconds);
+    pulseStrength = strength;
+  };
+
+  const jump = (): void => {
+    jumpTime = 0;
+  };
+
+  const update = (dt: number, time: number): void => {
+    let pulse = 0;
+    if (pulseRemaining > 0) {
+      pulseRemaining = Math.max(0, pulseRemaining - dt);
+      const k = pulseRemaining / pulseSeconds;
+      pulse = pulseStrength * k * k;
+    }
+    applyFlash(Math.min(1.15, baseAmount + pulse), time);
+
+    if (jumpTime >= 0) {
+      jumpTime += dt;
+      const u = jumpTime / CLICKS.jumpSeconds;
+      if (u >= 1) {
+        jumpTime = -1;
+        treeGroup.position.y = baseTreeY;
+      } else {
+        // Один упругий подскок: вверх и обратно, с лёгким «пружинным» приземлением.
+        treeGroup.position.y = baseTreeY + Math.sin(u * Math.PI) * CLICKS.jumpHeight;
+      }
+    }
   };
 
   // Украшения у подножия: подарки, мандарины, миска оливье.
@@ -224,5 +278,5 @@ export function buildTree(kit: Kit): TreeHandle {
     shadow.dispose();
   });
 
-  return { setFlash };
+  return { setFlash, pulseFlash, jump, update };
 }

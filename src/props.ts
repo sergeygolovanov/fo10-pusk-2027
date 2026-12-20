@@ -11,7 +11,7 @@ import { buildClutter } from './diorama/clutter';
 import { buildFence, type FenceHandle } from './diorama/fence';
 import { createKit } from './diorama/kit';
 import { LAYOUT, SIZE } from './diorama/layout';
-import { buildOffice } from './diorama/office';
+import { buildOffice, type OfficeHandle } from './diorama/office';
 import { buildMarketplace, buildScrap } from './diorama/scrap';
 import { buildTree, type TreeHandle } from './diorama/tree';
 import {
@@ -28,8 +28,10 @@ export interface Diorama {
   readonly group: THREE.Group;
   /** Забор с показателями: setPainted(true) — яркая картина, setPaintWave() — волна покраски. */
   readonly fence: FenceHandle;
-  /** Ёлка: вспышка гирлянды в празднике. */
+  /** Ёлка: вспышка гирлянды в празднике, переливы по клику и подпрыгивание. */
   readonly tree: TreeHandle;
+  /** Офис PO: экран светится на созвоне с большими боссами. */
+  readonly office: OfficeHandle;
   dispose(): void;
 }
 
@@ -44,7 +46,7 @@ export function createDiorama(): Diorama {
   buildRepairPad(kit);
   buildSky(kit);
   const fence = buildFence(kit);
-  buildOffice(kit);
+  const office = buildOffice(kit);
   const tree = buildTree(kit);
   buildScrap(kit);
   buildMarketplace(kit);
@@ -59,6 +61,7 @@ export function createDiorama(): Diorama {
     group,
     fence,
     tree,
+    office,
     dispose(): void {
       for (const dispose of disposers) dispose();
       disposers.length = 0;

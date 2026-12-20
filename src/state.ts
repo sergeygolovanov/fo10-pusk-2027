@@ -111,13 +111,16 @@ export class GameStore {
           this.#set({ ...s, modeTime });
         }
         return;
-      case 'BREAK':
-        if (modeTime >= TIMINGS.breakSeconds) {
+      case 'BREAK': {
+        // Поломка — часть производства: на ×2/×4 идёт быстрее.
+        const breakTime = s.modeTime + dt * s.speedMultiplier;
+        if (breakTime >= TIMINGS.breakSeconds) {
           this.#set({ ...s, mode: 'REPAIR', modeTime: 0 });
         } else {
-          this.#set({ ...s, modeTime });
+          this.#set({ ...s, modeTime: breakTime });
         }
         return;
+      }
       case 'READY':
         if (modeTime >= TIMINGS.readySeconds) {
           this.#set({ ...s, mode: 'LAUNCH', modeTime: 0 });
@@ -187,7 +190,8 @@ export class GameStore {
   #tickProduction(dt: number): void {
     const s = this.#state;
     const mode = s.mode === 'REPAIR' ? 'REPAIR' : 'MAKING';
-    const modeTime = s.modeTime + dt;
+    // Производственное время фазы ускоряется множителем (включая диагностику починки).
+    const modeTime = s.modeTime + dt * s.speedMultiplier;
     // Диагностика в начале починки: прогресс стоит.
     if (mode === 'REPAIR' && modeTime < TIMINGS.diagnosticsSeconds) {
       this.#set({ ...s, modeTime });

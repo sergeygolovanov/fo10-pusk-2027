@@ -10,7 +10,7 @@
  *   85–100% — приёмка: золотые ободки, иллюминатор, огни, надпись «UR» и наклейка «QA approved».
  */
 import * as THREE from 'three';
-import { DIORAMA_TEXTS, PALETTE } from './data';
+import { DIORAMA_TEXTS, HAVOC, PALETTE, TIMINGS } from './data';
 import { LAYOUT, REPAIR_PAD } from './diorama/layout';
 import { createBlobShadow } from './effects';
 import { createCanvasTexture } from './labels';
@@ -563,8 +563,25 @@ export function createRocket(): RocketView {
     }
   };
 
+  const baseX = LAYOUT.repairPad.x;
+  const baseY = REPAIR_PAD.size;
+  const baseZ = LAYOUT.repairPad.z;
   const update = (state: Readonly<GameState>): void => {
     applyProgress(state.progress);
+    // Тряска при поломке: ракета дрожит и кренится, к концу BREAK затухает.
+    if (state.mode === 'BREAK') {
+      const k = Math.max(0, 1 - state.modeTime / TIMINGS.breakSeconds);
+      const t = state.modeTime;
+      group.position.set(
+        baseX + Math.sin(t * 53) * HAVOC.shake.x * k,
+        baseY,
+        baseZ + Math.cos(t * 47) * HAVOC.shake.z * k,
+      );
+      group.rotation.z = Math.sin(t * 41) * HAVOC.shake.rot * k;
+    } else if (group.position.x !== baseX || group.rotation.z !== 0) {
+      group.position.set(baseX, baseY, baseZ);
+      group.rotation.z = 0;
+    }
   };
   applyProgress(0);
 

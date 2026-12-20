@@ -5,6 +5,7 @@
 import './styles.css';
 import { createAudio } from './audio';
 import { createBoard } from './board';
+import { createBreakdown } from './breakdown';
 import { createSnow } from './effects';
 import { createDiorama } from './props';
 import { createPult } from './pult';
@@ -48,6 +49,10 @@ const pult = createPult(
   },
 );
 view.scene.add(pult.group);
+
+// Поломка и починка: искры, дым, запчасти, чужаки, диагностика и сварка.
+const breakdown = createBreakdown();
+view.scene.add(breakdown.group);
 
 const snow = createSnow();
 view.scene.add(snow.points);
@@ -108,6 +113,7 @@ function frame(now: number): void {
   team.update(dt, state);
   board.update(state, elapsed);
   pult.update(dt, state);
+  breakdown.update(dt, state);
   snow.update(dt, elapsed);
   view.render(dt);
 

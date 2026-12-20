@@ -433,6 +433,119 @@ export const PULT = {
   },
 } as const;
 
+/**
+ * Поломка и починка (этап 6, init.md §9.1, §9.2): тайминги и параметры искр, дыма,
+ * летящих запчастей, падающих чужаков, тряски ракеты, диагностики и сварки.
+ * Времена сценария BREAK — в «производственных» секундах (ускоряются множителем).
+ */
+export const HAVOC = {
+  /** Точки на корпусе ракеты относительно центра площадки (мир. ед.). */
+  rocket: {
+    engineRadius: 1.05,
+    engineY: 1.0,
+    hullRadius: 2.0,
+    hullY: 5.2,
+    topY: 12.6,
+    /** Точки сварки при починке: угол вокруг площадки, высота, радиус корпуса (выше голов толпы). */
+    weld: [
+      { angle: 1.15, y: 4.1, radius: 2.1 },
+      { angle: 0.5, y: 3.6, radius: 2.0 },
+      { angle: 2.55, y: 5.3, radius: 2.15 },
+      { angle: 3.2, y: 4.4, radius: 2.15 },
+      { angle: 4.55, y: 5.7, radius: 2.05 },
+    ],
+  },
+  /** Вариант «тестер бьёт молотком»: момент удара и точка на корпусе со стороны тестера. */
+  testerStrike: {
+    time: 0.34,
+    angle: 1.15,
+    y: 3.7,
+    radius: 1.95,
+    secondsBurst: 1.35,
+    tailBurst: 2.35,
+  },
+  /** Вариант «сверху падают чужаки». */
+  strangers: {
+    count: 3,
+    spawnDelay: 0.22,
+    stagger: 0.2,
+    startY: 17.5,
+    hitY: 8.4,
+    spreadX: 0.75,
+    spreadZ: 0.55,
+    gravity: 22,
+    initialVy: -2,
+    bounceVy: 3.8,
+    bounceOut: 3.2,
+    bounceForward: 1.2,
+    landY: 0.55,
+    vanishAfter: 0.42,
+    /** Масштаб чужака (крупнее читается с домашней камеры). */
+    scale: 1.25,
+    bodyCapacity: 32,
+    eyeCapacity: 8,
+    /** Локальные боксы чужака: [x, y, z, w, h, d, цвет]. */
+    parts: [
+      [0, 0.42, 0, 0.66, 0.5, 0.56, 0],
+      [0, 0.88, 0.03, 0.74, 0.5, 0.62, 0],
+      [-0.24, 1.22, 0, 0.13, 0.3, 0.13, 1],
+      [0.24, 1.22, 0, 0.13, 0.3, 0.13, 1],
+      [-0.44, 0.5, 0.05, 0.2, 0.42, 0.22, 0],
+      [0.44, 0.5, 0.05, 0.2, 0.42, 0.22, 0],
+      [-0.18, 0.06, 0.02, 0.24, 0.16, 0.3, 1],
+      [0.18, 0.06, 0.02, 0.24, 0.16, 0.3, 1],
+    ],
+    /** Локальные глаза (светятся): [x, y, z, w, h, d]. */
+    eyes: [
+      [-0.17, 0.93, 0.35, 0.2, 0.17, 0.08],
+      [0.17, 0.93, 0.35, 0.2, 0.17, 0.08],
+    ],
+  },
+  bursts: {
+    testerSparks: 44,
+    testerDebris: 22,
+    tailSparks: 14,
+    strangerSparks: 20,
+    strangerDebris: 12,
+    crashSparks: 36,
+    crashDebris: 18,
+    weldSparksMin: 3,
+    weldSparksMax: 5,
+    engineSmokeEvery: 0.075,
+    hullSparksEvery: 0.2,
+    weldEvery: 0.075,
+    /** Скорости разлёта искр и запчастей. */
+    sparkSpeed: 6.6,
+    debrisSpeed: 5.6,
+    smokeEveryImpact: 6,
+  },
+  sparks: { capacity: 200, gravity: 16, drag: 1.3, bounce: 0.32 },
+  smoke: { capacity: 84, rise: 2.3, drag: 0.55, grow: 3.2 },
+  debris: { capacity: 56, gravity: 21, bounce: 0.42 },
+  scan: { radius: 2.05, fromY: 0.9, toY: 8.2, cycles: 2, tube: 0.06 },
+  shake: { x: 0.075, z: 0.055, rot: 0.035 },
+  flash: { life: 0.36, fromScale: 2.6, toScale: 6.4, opacity: 0.9 },
+  colors: {
+    sparks: [0xfff1a8, 0xffc14d, 0xff8a3c, 0xff6a3d] as const,
+    weldSparks: [0xd8f6ff, 0x8fe6ff, 0xffe08a, 0xffffff] as const,
+    debris: [
+      PALETTE.metalLight,
+      PALETTE.metal,
+      PALETTE.red,
+      PALETTE.gold,
+      PALETTE.cyan,
+      PALETTE.cream,
+      PALETTE.metalDark,
+    ] as const,
+    smoke: [0x6a7690, 0x525d75, 0x828da6] as const,
+    strangers: [0x5b3f9e, 0x4f3d92, 0x6b4ab0] as const,
+    strangerHorn: 0x2c3448,
+    strangerEye: 0xffd166,
+    flash: 0xffd27a,
+    scan: PALETTE.cyan,
+  },
+} as const;
+
 /** Снегопад: объём вокруг сцены (init.md §13: ~2000 частиц). */
 export const SNOW = {
   count: 2000,

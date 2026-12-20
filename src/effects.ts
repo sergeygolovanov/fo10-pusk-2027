@@ -16,7 +16,8 @@ export interface BlobShadow {
   dispose(): void;
 }
 
-function makeRadialTexture(stops: readonly (readonly [number, string])[], size: number): THREE.CanvasTexture {
+/** Экспортируется, чтобы искры/дым/вспышки переиспользовали тот же мягкий радиальный спрайт. */
+export function makeRadialTexture(stops: readonly (readonly [number, string])[], size: number): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = size;
   canvas.height = size;
@@ -158,6 +159,251 @@ export interface BlobShadowBatch {
   /** Прячет тень (нулевой масштаб). */
   hide(index: number): void;
   dispose(): void;
+}
+
+export interface VoxelParticleOptions {
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+  readonly vx?: number;
+  readonly vy?: number;
+  readonly vz?: number;
+  /** Стартовый размер кубика в мир. единицах. */
+  readonly size: number;
+  readonly color: number;
+  readonly life: number;
+  /** Ускорение свободного падения (мир. ед./с²); 0 — невесомость (дым). */
+  readonly gravity?: number;
+  /** Торможение среды (доля скорости в секунду). */
+  readonly drag?: number;
+  /** Доля сохранения скорости при ударе о снег; 0 — без отскока. */
+  readonly bounce?: number;
+  /** Конечный масштаб относительно стартового (дым растёт). */
+  readonly grow?: number;
+  /** Скорость кувыркания (рад/с). */
+  readonly spin?: number;
+  /** Доля жизни, за которую частица плавно тает в конце (по умолчанию 0.25). */
+  readonly fade?: number;
+  /** Высота «пола» для отскока (по умолчанию 0.05). */
+  readonly ground?: number;
+}
+
+export interface VoxelParticlePool {
+  readonly mesh: THREE.InstancedMesh;
+  /** Занять свободный слот; false — пул переполнен. */
+  spawn(options: VoxelParticleOptions): boolean;
+  update(dt: number): void;
+  clear(): void;
+  dispose(): void;
+}
+
+// Общая геометрия кубика для всех пулов частиц (не освобождается per-pool).
+const PARTICLE_BOX = new THREE.BoxGeometry(1, 1, 1);
+
+/**
+ * Пул воксельных частиц одним InstancedMesh (1 draw call): искры, дым, запчасти.
+ * Цвет задаётся на частицу (instanceColor), форма — кубик в духе диорамы.
+ */
+export function createVoxelParticlePool(
+  capacity: number,
+  material: THREE.Material,
+  name = 'voxel-particles',
+): VoxelParticlePool {
+  const mesh = new THREE.InstancedMesh(PARTICLE_BOX, material, capacity);
+  mesh.name = name;
+  mesh.frustumCulled = false;
+  mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  mesh.count = capacity;
+
+  const zero = new THREE.Matrix4().makeScale(0, 0, 0);
+  const color = new THREE.Color();
+  const white = new THREE.Color(0xffffff);
+  for (let i = 0; i < capacity; i += 1) {
+    mesh.setMatrixAt(i, zero);
+    mesh.setColorAt(i, white); // буфер instanceColor создаётся сразу, до первого рендера
+  }
+
+  interface Slot {
+    active: boolean;
+    x: number;
+    y: number;
+    z: number;
+    vx: number;
+    vy: number;
+    vz: number;
+    size: number;
+    age: number;
+    life: number;
+    gravity: number;
+    drag: number;
+    bounce: number;
+    grow: number;
+    rx: number;
+    ry: number;
+    rz: number;
+    spinX: number;
+    spinY: number;
+    spinZ: number;
+    fade: number;
+    ground: number;
+  }
+
+  const fresh = (): Slot => ({
+    active: false,
+    x: 0,
+    y: 0,
+    z: 0,
+    vx: 0,
+    vy: 0,
+    vz: 0,
+    size: 0.1,
+    age: 0,
+    life: 1,
+    gravity: 0,
+    drag: 0,
+    bounce: 0,
+    grow: 1,
+    rx: 0,
+    ry: 0,
+    rz: 0,
+    spinX: 0,
+    spinY: 0,
+    spinZ: 0,
+    fade: 0.25,
+    ground: 0.05,
+  });
+  const slots: Slot[] = Array.from({ length: capacity }, fresh);
+  let cursor = 0;
+  let wasActive = false;
+
+  const matrix = new THREE.Matrix4();
+  const position = new THREE.Vector3();
+  const quaternion = new THREE.Quaternion();
+  const euler = new THREE.Euler();
+  const scale = new THREE.Vector3();
+  let anyActive = false;
+
+  function spawn(options: VoxelParticleOptions): boolean {
+    let index = -1;
+    for (let step = 0; step < capacity; step += 1) {
+      const candidate = (cursor + step) % capacity;
+      if (!slots[candidate]?.active) {
+        index = candidate;
+        cursor = (candidate + 1) % capacity;
+        break;
+      }
+    }
+    if (index < 0) return false;
+    const slot = slots[index];
+    if (!slot) return false;
+    slot.active = true;
+    slot.x = options.x;
+    slot.y = options.y;
+    slot.z = options.z;
+    slot.vx = options.vx ?? 0;
+    slot.vy = options.vy ?? 0;
+    slot.vz = options.vz ?? 0;
+    slot.size = options.size;
+    slot.age = 0;
+    slot.life = options.life;
+    slot.gravity = options.gravity ?? 0;
+    slot.drag = options.drag ?? 0;
+    slot.bounce = options.bounce ?? 0;
+    slot.grow = options.grow ?? 1;
+    const spin = options.spin ?? 0;
+    slot.rx = Math.random() * Math.PI * 2;
+    slot.ry = Math.random() * Math.PI * 2;
+    slot.rz = Math.random() * Math.PI * 2;
+    slot.spinX = (Math.random() * 2 - 1) * spin;
+    slot.spinY = (Math.random() * 2 - 1) * spin;
+    slot.spinZ = (Math.random() * 2 - 1) * spin;
+    slot.fade = options.fade ?? 0.25;
+    slot.ground = options.ground ?? 0.05;
+    color.setHex(options.color);
+    mesh.setColorAt(index, color);
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    anyActive = true;
+    return true;
+  }
+
+  function update(dt: number): void {
+    if (!(dt > 0)) return;
+    anyActive = false;
+    for (let i = 0; i < capacity; i += 1) {
+      const slot = slots[i];
+      if (!slot || !slot.active) continue;
+      slot.age += dt;
+      if (slot.age >= slot.life) {
+        slot.active = false;
+        mesh.setMatrixAt(i, zero);
+        continue;
+      }
+      if (slot.gravity !== 0) slot.vy -= slot.gravity * dt;
+      if (slot.drag > 0) {
+        const damp = Math.max(0, 1 - slot.drag * dt);
+        slot.vx *= damp;
+        slot.vy *= damp;
+        slot.vz *= damp;
+      }
+      slot.x += slot.vx * dt;
+      slot.y += slot.vy * dt;
+      slot.z += slot.vz * dt;
+      if (slot.bounce > 0) {
+        const floor = slot.ground + slot.size * 0.4;
+        if (slot.y < floor && slot.vy < 0) {
+          slot.y = floor;
+          slot.vy = -slot.vy * slot.bounce;
+          slot.vx *= 0.72;
+          slot.vz *= 0.72;
+          if (slot.vy < 0.35) slot.vy = 0;
+        }
+      }
+      slot.rx += slot.spinX * dt;
+      slot.ry += slot.spinY * dt;
+      slot.rz += slot.spinZ * dt;
+
+      const t = slot.age / slot.life;
+      const remain = slot.life - slot.age;
+      const fadeFactor = slot.fade > 0 ? Math.min(1, remain / (slot.life * slot.fade)) : 1;
+      const size = slot.size * (1 + (slot.grow - 1) * t) * fadeFactor;
+      if (size <= 0.001) {
+        mesh.setMatrixAt(i, zero);
+        continue;
+      }
+      position.set(slot.x, slot.y, slot.z);
+      euler.set(slot.rx, slot.ry, slot.rz);
+      quaternion.setFromEuler(euler);
+      scale.set(size, size, size);
+      matrix.compose(position, quaternion, scale);
+      mesh.setMatrixAt(i, matrix);
+      anyActive = true;
+    }
+    if (anyActive || wasActive) {
+      mesh.instanceMatrix.needsUpdate = true;
+    }
+    wasActive = anyActive;
+  }
+
+  return {
+    mesh,
+    spawn,
+    update,
+    clear(): void {
+      for (let i = 0; i < capacity; i += 1) {
+        const slot = slots[i];
+        if (slot) slot.active = false;
+        mesh.setMatrixAt(i, zero);
+      }
+      mesh.instanceMatrix.needsUpdate = true;
+      anyActive = false;
+      wasActive = false;
+    },
+    dispose(): void {
+      mesh.removeFromParent();
+      mesh.dispose();
+      material.dispose();
+    },
+  };
 }
 
 /** Пачка blob-теней одним InstancedMesh: все 16 персонажей — один draw call. */

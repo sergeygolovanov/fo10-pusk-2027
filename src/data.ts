@@ -1,5 +1,5 @@
 /**
- * Все данные сцены: персонажи, палитра, тексты, тайминги.
+ * Все данные сцены: персонажи, палитра, тексты, тайминги, параметры эффектов.
  * Источник правды по концепту — init.md (разделы 3, 6, 8, 9).
  * Магические числа и пользовательские строки в остальных модулях не хардкодим.
  */
@@ -74,16 +74,91 @@ export const TIMINGS = {
 
 /** Ограниченная палитра: тёплые и холодные акценты (init.md §3). */
 export const PALETTE = {
+  // небо и снег
   night: 0x0d1424,
+  dusk: 0x1b2742,
   snow: 0xdfe8fb,
+  snowShade: 0xb7c6e6,
+  ice: 0x8fb4e8,
+  // металл
+  metalLight: 0xc9d3e6,
+  metal: 0x8e9bb5,
+  metalDark: 0x4c5772,
+  metalDeep: 0x2c3448,
+  // тёплые акценты
   warm: 0xffe2b8,
+  cream: 0xf6ead2,
   gold: 0xf2c14e,
+  orange: 0xf08a3c,
   red: 0xd6453f,
+  redDark: 0x9c2e32,
+  // холодные акценты
+  cyan: 0x5cc8ff,
+  blue: 0x3f7fa6,
+  blueDark: 0x2b4f78,
+  purple: 0x6b4aa0,
+  pink: 0xeb7aa0,
   green: 0x3f9b5f,
+  greenDark: 0x27663f,
+  // кожа, волосы, дерево
+  skin: 0xf2c9a0,
+  blush: 0xf0a08f,
+  hair: 0x5e3b26,
+  ink: 0x1c2233,
+  wood: 0x8a5a3b,
+  woodDark: 0x5e3b26,
 } as const;
 
 /** Пользовательские тексты оверлея (init.md §8.4). */
 export const TEXTS = {
   title: 'FO10 · С Новым 2027 годом',
   hint: 'Крути мышкой · Нажимай кнопки на пульте',
+} as const;
+
+export type Headgear = 'helmet' | 'headphones' | 'beret' | 'none';
+export type HandItem = 'wrench' | 'none';
+
+/** Конфиг воксельного чиби-человечка (init.md §3, §6). */
+export interface ChibiConfig {
+  readonly jacket: number;
+  readonly pants: number;
+  readonly shoes: number;
+  readonly skin: number;
+  readonly hair: number;
+  readonly headgear: Headgear;
+  readonly headgearColor: number;
+  readonly item?: HandItem;
+}
+
+/** Герой стайлгайда (этап 0): разработчик в каске с гаечным ключом. */
+export const STYLE_HERO: ChibiConfig = {
+  jacket: 0xb4622f,
+  pants: 0x2b3448,
+  shoes: 0x1c2233,
+  skin: 0xf2c9a0,
+  hair: 0x5e3b26,
+  headgear: 'helmet',
+  headgearColor: 0xf0b13a,
+  item: 'wrench',
+};
+
+/** Масштаб модели человечка: ~13,3 локальных вокселя × 0,26 ≈ 3,45 мир. единицы. */
+export const CHARACTER_SCALE = 0.26;
+
+/** Снегопад: объём вокруг сцены (init.md §13: ~2000 частиц). */
+export const SNOW = {
+  count: 2000,
+  width: 26,
+  depth: 26,
+  height: 17,
+  size: 0.15,
+  opacity: 0.9,
+  color: 0xdbe6ff,
+} as const;
+
+/** Bloom (UnrealBloomPass): лёгкое свечение гирлянды, искр и салюта (init.md §3). */
+export const BLOOM = {
+  strength: 0.3,
+  radius: 0.35,
+  threshold: 0.9,
 } as const;

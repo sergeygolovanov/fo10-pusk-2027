@@ -272,11 +272,11 @@ export function createEventScheduler(deps: EventDeps): EventScheduler {
     deps.audio?.spark();
     const mx = LAYOUT.marketplace.x;
     const mz = LAYOUT.marketplace.z;
-    // Стартовый залп: дым и сноп искр с корпуса ракеты.
-    for (let i = 0; i < 18; i += 1) {
-      spawnSpark(mx + rand(-0.7, 0.7), rand(1.2, 3.2), mz + rand(-0.6, 0.6), rand(2.0, 4.6), rand(1.4, 4.0));
+    // Стартовый залп: дым и сноп искр с корпуса ракеты (она стала крупнее — выше и шире).
+    for (let i = 0; i < 20; i += 1) {
+      spawnSpark(mx + rand(-0.85, 0.85), rand(1.6, 4.6), mz + rand(-0.75, 0.75), rand(2.0, 4.8), rand(1.4, 4.2));
     }
-    for (let i = 0; i < 6; i += 1) spawnSmoke(mx + rand(-0.5, 0.5), rand(0.8, 2.8), mz + rand(-0.4, 0.4), 1.0, 1.7);
+    for (let i = 0; i < 7; i += 1) spawnSmoke(mx + rand(-0.65, 0.65), rand(1.0, 4.2), mz + rand(-0.5, 0.5), 1.05, 1.7);
   };
 
   const startIdea = (): void => {
@@ -375,18 +375,18 @@ export function createEventScheduler(deps: EventDeps): EventScheduler {
       smokeTimer += dt;
       while (smokeTimer >= EVENTS.marketplaceSmokeEvery) {
         smokeTimer -= EVENTS.marketplaceSmokeEvery;
-        spawnSmoke(mx + rand(-0.5, 0.5), rand(0.6, 3.0), mz + rand(-0.4, 0.4), rand(0.8, 1.15), 1.6);
+        spawnSmoke(mx + rand(-0.65, 0.65), rand(0.8, 4.4), mz + rand(-0.5, 0.5), rand(0.85, 1.2), 1.6);
       }
       sparkTimer += dt;
       while (sparkTimer >= EVENTS.marketplaceSparkEvery) {
         sparkTimer -= EVENTS.marketplaceSparkEvery;
         if (Math.random() < 0.22) deps.audio?.spark();
         const angle = rand(0, Math.PI * 2);
-        const speed = rand(1.6, 4.2);
+        const speed = rand(1.6, 4.4);
         sparks.spawn({
-          x: mx + rand(-0.6, 0.6),
-          y: rand(1.3, 3.2),
-          z: mz + rand(-0.5, 0.5),
+          x: mx + rand(-0.8, 0.8),
+          y: rand(1.8, 4.8),
+          z: mz + rand(-0.7, 0.7),
           vx: Math.cos(angle) * speed,
           vy: rand(1.6, 4.2),
           vz: Math.sin(angle) * speed,

@@ -12,7 +12,7 @@ import { buildFence, type FenceHandle } from './diorama/fence';
 import { createKit } from './diorama/kit';
 import { LAYOUT, SIZE } from './diorama/layout';
 import { buildOffice, type OfficeHandle } from './diorama/office';
-import { buildMarketplace, buildScrap } from './diorama/scrap';
+import { buildMarketplace, buildScrap, buildTariff } from './diorama/scrap';
 import { buildTree, type TreeHandle } from './diorama/tree';
 import {
   buildBacklog,
@@ -50,6 +50,7 @@ export function createDiorama(): Diorama {
   const tree = buildTree(kit);
   buildScrap(kit);
   buildMarketplace(kit);
+  buildTariff(kit);
   buildBacklog(kit);
   buildCoffee(kit);
   buildEntrance(kit);

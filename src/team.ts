@@ -98,14 +98,26 @@ const LADDER_TOP = TEAM_SPOTS.poLadderTop;
 const LADDER_BOTTOM = TEAM_SPOTS.poLadderBottom;
 
 /**
- * Углы колец вокруг ракеты: секторы тестеров, разработчиков и фронтендеров.
- * Фронтендеры ходят медленно и качаются каждый в своём секторе, не заходя к бригаде.
+ * Ракету собирают и чинят только разработчики — они работают на кольце вокруг площадки.
+ * Тестеры ракету не чинят: в производстве они обходят площадку с проверками, а в BREAK
+ * подбегают к ракете и ломают её (точки атаки — во фронтальном секторе).
  */
 const RING_ASSIGN = {
-  tester: { radius: TEAM_SPOTS.rocketRing, angles: [1.15, 1.55, 1.95] },
-  developer: { radius: TEAM_SPOTS.rocketRing, angles: [2.55, 3.2, 4.55] },
-  frontend: { radius: TEAM_SPOTS.frontendRing, angles: [0.0, 0.38], swing: 0.28 },
+  tester: { breakRadius: 3.15, angles: [0.7, 1.3, 1.9] },
+  developer: { radius: TEAM_SPOTS.rocketRing, angles: [0.5, 1.25, 2.35] },
 } as const;
+
+/** Фронтендеры красят не ракету, а «marketplace» — ходят у её видимого бока. */
+const MARKET_PAINT = TEAM_SPOTS.marketplacePaint;
+
+/** Маршрут QA-проверок тестеров в MAKING/REPAIR: точки на площадке вдали от ракеты. */
+const TESTER_PATROL: readonly { x: number; z: number }[] = [
+  { x: 4.6, z: 3.6 },
+  { x: -7.8, z: 10.9 },
+  { x: 7.4, z: 9.4 },
+  { x: 11.2, z: 13.4 },
+];
+const TESTER_WORK_YAW = TEAM_SPOTS.celebrate.yaw;
 
 const LEAD_HOME = { x: 2.2, z: 1.6 };
 const LEAD_PATROL: readonly { x: number; z: number }[] = [
@@ -138,6 +150,19 @@ function padYawFrom(x: number, z: number): number {
   return Math.atan2(PAD.x - x, PAD.z - z);
 }
 
+/** Точка на окружности вокруг «marketplace» (для покраски фронтендерами). */
+function marketPoint(angle: number, radius: number): { x: number; z: number } {
+  return {
+    x: LAYOUT.marketplace.x + Math.cos(angle) * radius,
+    z: LAYOUT.marketplace.z + Math.sin(angle) * radius,
+  };
+}
+
+/** Курс «лицом к marketplace» из точки (x, z). */
+function marketYawFrom(x: number, z: number): number {
+  return Math.atan2(LAYOUT.marketplace.x - x, LAYOUT.marketplace.z - z);
+}
+
 function yawTo(x: number, z: number, tx: number, tz: number): number {
   return Math.atan2(tx - x, tz - z);
 }
@@ -156,9 +181,9 @@ function nearestIndex(actor: Actor, spots: readonly { x: number; z: number }[]):
 }
 
 function slotAngleFor(role: RoleId, roleIndex: number): number {
-  if (role === 'tester') return RING_ASSIGN.tester.angles[roleIndex] ?? 0;
-  if (role === 'developer') return RING_ASSIGN.developer.angles[roleIndex] ?? 0;
-  if (role === 'frontend') return RING_ASSIGN.frontend.angles[roleIndex] ?? 0;
+  if (role === 'tester') return RING_ASSIGN.tester.angles[roleIndex] ?? RING_ASSIGN.tester.angles[0];
+  if (role === 'developer') return RING_ASSIGN.developer.angles[roleIndex] ?? RING_ASSIGN.developer.angles[0];
+  if (role === 'frontend') return MARKET_PAINT.angles[roleIndex % MARKET_PAINT.angles.length] ?? MARKET_PAINT.angles[0];
   return 0;
 }
 
@@ -170,8 +195,19 @@ function homeSpotFor(actor: { role: RoleId; roleIndex: number }): { x: number; z
     const home = ANALYST_HOMES[roleIndex % ANALYST_HOMES.length] ?? LEAD_HOME;
     return { x: home.x, z: home.z, yaw: yawTo(home.x, home.z, LAYOUT.backlog.x, LAYOUT.backlog.z) };
   }
-  const group = RING_ASSIGN[role];
-  const point = ringPoint(slotAngleFor(role, roleIndex), group.radius);
+  if (role === 'tester') {
+    const home = TESTER_PATROL[roleIndex % TESTER_PATROL.length] ?? LEAD_HOME;
+    return {
+      x: home.x,
+      z: home.z,
+      yaw: TESTER_WORK_YAW + (hash01(roleIndex * 3.3 + 1) - 0.5) * 0.4,
+    };
+  }
+  if (role === 'frontend') {
+    const point = marketPoint(slotAngleFor('frontend', roleIndex), MARKET_PAINT.radius);
+    return { x: point.x, z: point.z, yaw: marketYawFrom(point.x, point.z) };
+  }
+  const point = ringPoint(slotAngleFor('developer', roleIndex), RING_ASSIGN.developer.radius);
   return { x: point.x, z: point.z, yaw: padYawFrom(point.x, point.z) };
 }
 
@@ -507,24 +543,29 @@ function enterProduction(actor: Actor): void {
     actor.path = spot ? toGroundPath(planRoute(actor.x, actor.z, spot.id)) : null;
     actor.pathIndex = 0;
     setState(actor, 'walk', 'run');
-  } else if (actor.role === 'tester' || actor.role === 'developer') {
+  } else if (actor.role === 'tester') {
+    // Тестеры не чинят ракету — идут по своим точкам проверок.
+    actor.spotIndex = nearestIndex(actor, TESTER_PATROL);
+    const spot = TESTER_PATROL[actor.spotIndex] ?? LEAD_HOME;
+    setGroundTarget(actor, spot.x, spot.z);
+    setState(actor, 'walk', 'walk');
+  } else if (actor.role === 'developer') {
     actor.patrolSign = hash01(actor.index * 4.1) > 0.5 ? 1 : -1;
-    const assign = actor.role === 'tester' ? RING_ASSIGN.tester : RING_ASSIGN.developer;
-    const arc = actor.role === 'tester' ? 0.18 : 0.16;
-    const angle = actor.slotAngle + actor.patrolSign * arc;
-    const target = ringPoint(angle, assign.radius);
+    const angle = actor.slotAngle + actor.patrolSign * 0.16;
+    const target = ringPoint(angle, RING_ASSIGN.developer.radius);
     if (Math.hypot(actor.x - target.x, actor.z - target.z) > 0.6) {
-      setRingTarget(actor, angle, assign.radius);
+      setRingTarget(actor, angle, RING_ASSIGN.developer.radius);
     } else {
       actor.path = null;
     }
     setState(actor, 'walk', 'walk');
   } else {
+    // Фронтендеры идут красить «marketplace».
     actor.dir = actor.roleIndex % 2 === 0 ? -1 : 1;
-    actor.targetAngle = actor.slotAngle + actor.dir * RING_ASSIGN.frontend.swing;
-    const target = ringPoint(actor.targetAngle, RING_ASSIGN.frontend.radius);
-    if (Math.hypot(actor.x - target.x, actor.z - target.z) > 1.2) {
-      setRingTarget(actor, actor.targetAngle, RING_ASSIGN.frontend.radius);
+    actor.targetAngle = actor.slotAngle + actor.dir * MARKET_PAINT.swing;
+    const target = marketPoint(actor.targetAngle, MARKET_PAINT.radius);
+    if (Math.hypot(actor.x - target.x, actor.z - target.z) > 1.0) {
+      setGroundTarget(actor, target.x, target.z);
     } else {
       actor.path = null;
     }
@@ -571,7 +612,10 @@ function enterBreak(actor: Actor): void {
     return;
   }
   if (actor.role === 'tester') {
-    setState(actor, 'react', 'smug');
+    // Тестеры бросаются к ракете и ломают её.
+    const angle = RING_ASSIGN.tester.angles[actor.roleIndex] ?? RING_ASSIGN.tester.angles[0];
+    setRingTarget(actor, angle, RING_ASSIGN.tester.breakRadius);
+    setState(actor, 'flee', 'run');
     return;
   }
   const spot = scatterPoint(actor);
@@ -619,9 +663,10 @@ function enterReset(actor: Actor): void {
     }
     return;
   }
-  if (actor.role === 'tester' || actor.role === 'developer' || actor.role === 'frontend') {
-    setRingTarget(actor, actor.slotAngle, RING_ASSIGN[actor.role].radius);
+  if (actor.role === 'developer') {
+    setRingTarget(actor, actor.slotAngle, RING_ASSIGN.developer.radius);
   } else {
+    // Тестеры, фронтендеры, аналитики и lead возвращаются на свои места на площадке.
     setGroundTarget(actor, actor.homeX, actor.homeZ);
   }
   setState(actor, 'return', 'run');
@@ -824,12 +869,33 @@ function tickProduction(actor: Actor, dt: number, state: Readonly<GameState>, ra
     return;
   }
 
-  if (actor.role === 'tester' || actor.role === 'developer') {
-    const assign = actor.role === 'tester' ? RING_ASSIGN.tester : RING_ASSIGN.developer;
-    const arc = actor.role === 'tester' ? 0.18 : 0.16;
-    const workPose = actor.role === 'tester' ? testerPose(actor) : developerPose(actor);
+  if (actor.role === 'tester') {
+    // QA-обход: тестеры проверяют точки на площадке и не трогают ракету до поры до времени.
     if (actor.state === 'walk') {
-      const target = ringPoint(actor.slotAngle + actor.patrolSign * arc, assign.radius);
+      if (followGroundPath(actor, TEAM_TUNING.walkSpeed, dt, 0.16)) {
+        setState(actor, 'work', testerPose(actor));
+        actor.timer = workDuration(actor);
+        actor.visit += 1;
+      }
+    } else if (actor.state === 'work') {
+      const yaw = TESTER_WORK_YAW + (hash01(actor.index * 2.7 + 0.7) - 0.5) * 0.5;
+      turnToward(actor, yaw, dt);
+      actor.timer -= dt * rate;
+      if (actor.timer <= 0) {
+        actor.spotIndex = (actor.spotIndex + 1) % TESTER_PATROL.length;
+        const next = TESTER_PATROL[actor.spotIndex] ?? LEAD_HOME;
+        setGroundTarget(actor, next.x, next.z);
+        setState(actor, 'walk', 'walk');
+      }
+    }
+    return;
+  }
+
+  if (actor.role === 'developer') {
+    const assign = RING_ASSIGN.developer;
+    const workPose = developerPose(actor);
+    if (actor.state === 'walk') {
+      const target = ringPoint(actor.slotAngle + actor.patrolSign * 0.16, assign.radius);
       const arrived = actor.path
         ? followGroundPath(actor, TEAM_TUNING.walkSpeed, dt, 0.16)
         : moveToward(actor, target.x, 0, target.z, TEAM_TUNING.walkSpeed, dt, 0.16);
@@ -849,25 +915,26 @@ function tickProduction(actor: Actor, dt: number, state: Readonly<GameState>, ra
     return;
   }
 
-  // Фронтендеры: медленно ходят вокруг ракеты в своих секторах и красят её в фирменный.
-  const painting = state.mode === 'REPAIR' || (state.progress >= 60 && state.progress <= 90);
-  const assign = RING_ASSIGN.frontend;
+  // Фронтендеры: медленно ходят у «marketplace» в своих секторах и красят её кистями и валиками.
+  const assign = MARKET_PAINT;
   if (actor.state === 'walk') {
-    const target = ringPoint(actor.targetAngle, assign.radius);
+    const target = marketPoint(actor.targetAngle, assign.radius);
     const arrived = actor.path
       ? followGroundPath(actor, TEAM_TUNING.frontendSpeed, dt, 0.12)
       : moveToward(actor, target.x, 0, target.z, TEAM_TUNING.frontendSpeed, dt, 0.12);
     if (arrived) {
-      setState(actor, 'work', painting ? 'paint' : 'point');
+      setState(actor, 'work', 'paint');
       actor.timer = 1.3 + hash01(actor.index * 6.1 + actor.visit) * 0.8;
       actor.visit += 1;
     }
   } else if (actor.state === 'work') {
-    turnToward(actor, padYawFrom(actor.x, actor.z), dt);
+    turnToward(actor, marketYawFrom(actor.x, actor.z), dt);
     actor.timer -= dt * rate;
     if (actor.timer <= 0) {
       actor.dir = actor.dir === 1 ? -1 : 1;
       actor.targetAngle = actor.slotAngle + actor.dir * assign.swing;
+      const next = marketPoint(actor.targetAngle, assign.radius);
+      setGroundTarget(actor, next.x, next.z);
       setState(actor, 'walk', 'walk');
     }
   }
@@ -909,6 +976,14 @@ function tickFence(actor: Actor, dt: number): void {
 
 function tickBreak(actor: Actor, dt: number): void {
   if (actor.role === 'tester') {
+    // Подбежали и ломают: бегут к своему сектору у ракеты, затем бьют молотком/киркой.
+    if (actor.state === 'flee') {
+      if (followGroundPath(actor, TEAM_TUNING.testerBreakSpeed, dt, 0.16)) {
+        setState(actor, 'work', testerPose(actor));
+      }
+      return;
+    }
+    setState(actor, 'work', testerPose(actor));
     turnToward(actor, padYawFrom(actor.x, actor.z), dt);
     return;
   }

@@ -1,7 +1,8 @@
 /**
  * B. Свалка запчастей (init.md §5, §10, §14): три «провалившихся» продукта в новом обличье —
- * «PP20» как странное устройство-монстр с глазами и зубами, корпус «tariff» как маленький
- * луноход, а ракета «marketplace» — отдельная маленькая ракета в левом ближнем углу.
+ * «PP20» как странное устройство-монстр с глазами и зубами; «tariff» — отдельный
+ * маленький луноход рядом с ракетой «marketplace» (в левом ближнем углу, чуть правее неё);
+ * «marketplace» — заметная ракета своей формы, которую красят фронтендеры.
  */
 import { DIORAMA_TEXTS, PALETTE } from '../data';
 import { createCanvasTexture, drawLabel, type LabelStyle } from '../labels';
@@ -10,7 +11,8 @@ import type { Kit } from './kit';
 import { LAYOUT } from './layout';
 
 const SCRAP_SIZE = 0.4;
-const ROCKET_SIZE = 0.2;
+const TARIFF_SIZE = 0.4;
+const ROCKET_SIZE = 0.3;
 const SCRAP_COLORS: readonly number[] = [
   PALETTE.metal,
   PALETTE.metalDark,
@@ -136,53 +138,6 @@ export function buildScrap(kit: Kit): void {
   push(1.0, 0.2, 0.9, PALETTE.ink, false, 0.6);
   push(1.6, 0.25, 0.5, PALETTE.gold, true, 0.45);
 
-  // --- «tariff»: маленький луноход ---
-  // Корпус-шасси и верхняя палуба.
-  for (let gx = 1; gx <= 7; gx += 1) {
-    for (let gz = 2; gz <= 4; gz += 1) {
-      push(gx, 2, gz, gx === 7 ? PALETTE.metalLight : PALETTE.blue);
-    }
-  }
-  for (let gx = 2; gx <= 5; gx += 1) {
-    for (let gz = 2; gz <= 4; gz += 1) {
-      push(gx, 3, gz, (gx + gz) % 2 === 0 ? PALETTE.metalLight : PALETTE.blueDark);
-    }
-  }
-  // Колёса: три оси, по два колеса на ось.
-  for (const ax of [1, 3, 5]) {
-    for (const wz of [1, 5]) {
-      for (let dx = 0; dx <= 1; dx += 1) {
-        for (let wy = 0; wy <= 1; wy += 1) {
-          push(ax + dx, wy, wz, (dx + wy) % 2 === 0 ? PALETTE.ink : PALETTE.metalDark);
-        }
-      }
-      push(ax, 1, wz, PALETTE.metalLight, false, 0.5);
-      push(ax + 1, 0, wz, PALETTE.metalDeep, false, 0.5);
-    }
-  }
-  // Солнечная панель на палубе.
-  for (let gx = 2; gx <= 5; gx += 1) {
-    for (let gz = 2; gz <= 4; gz += 1) {
-      if ((gx + gz) % 2 === 0) push(gx + 0.1, 3.55, gz + 0.1, PALETTE.blueDark, false, 0.75);
-    }
-  }
-  // Мачта с камерой и тарелкой-антенной.
-  push(5.4, 4, 2.6, PALETTE.metalDark);
-  push(5.4, 5, 2.6, PALETTE.metalDark);
-  push(4.6, 5.6, 2.7, PALETTE.metalLight, false, 0.9);
-  push(5.4, 5.6, 2.5, PALETTE.metalLight, false, 0.9);
-  push(4.6, 5.6, 3.2, PALETTE.cyan, true, 0.55);
-  push(2.4, 4, 3.0, PALETTE.metalLight);
-  push(2.4, 4.8, 3.0, PALETTE.gold, false, 1.5);
-  push(1.7, 5.2, 3.0, PALETTE.metalLight, false, 0.6);
-  push(3.1, 5.2, 3.0, PALETTE.metalLight, false, 0.6);
-  // Фары-прожекторы впереди.
-  push(7.4, 2.6, 2.4, PALETTE.warm, true, 0.6);
-  push(7.4, 2.6, 3.8, PALETTE.warm, true, 0.6);
-  // Маленький флажок на корме.
-  push(1.2, 4, 3, PALETTE.metalDark, false, 0.5);
-  push(1.2, 4.7, 3, PALETTE.red, false, 0.6);
-
   // --- Куча металлолома и тлеющие угли ---
   for (let gx = -3; gx <= 0; gx += 1) {
     for (let gz = 5; gz <= 7; gz += 1) {
@@ -199,10 +154,67 @@ export function buildScrap(kit: Kit): void {
   kit.voxels(voxels, SCRAP_SIZE, x, 0, z);
 
   addScrapLabel(kit, DIORAMA_TEXTS.pp20, '#f0b13a', 1.8, x - 1.7, 2.9, z - 0.7);
-  addScrapLabel(kit, DIORAMA_TEXTS.tariff, '#5cc8ff', 2.0, x + 1.0, 3.0, z + 0.6);
 }
 
-/** B2. «marketplace»: маленькая ракета чуть другой формы в левом ближнем углу. */
+/** B3. «tariff»: маленький луноход рядом с marketplace, чуть правее неё. */
+export function buildTariff(kit: Kit): void {
+  const { x, z } = LAYOUT.tariff;
+  const voxels: Voxel[] = [];
+  const push = (gx: number, gy: number, gz: number, color: number, glow = false, scale?: number): void => {
+    voxels.push({ x: gx, y: gy + 0.5, z: gz, color, glow, scale });
+  };
+
+  // Корпус-шасси и верхняя палуба (сетка отцентрована вокруг origin).
+  for (let gx = -3; gx <= 3; gx += 1) {
+    for (let gz = -1; gz <= 1; gz += 1) {
+      push(gx, 2, gz, gx === 3 ? PALETTE.metalLight : PALETTE.blue);
+    }
+  }
+  for (let gx = -2; gx <= 1; gx += 1) {
+    for (let gz = -1; gz <= 1; gz += 1) {
+      push(gx, 3, gz, (gx + gz) % 2 === 0 ? PALETTE.metalLight : PALETTE.blueDark);
+    }
+  }
+  // Колёса: три оси, по два колеса на ось.
+  for (const ax of [-3, -1, 1]) {
+    for (const wz of [-2, 2]) {
+      for (let dx = 0; dx <= 1; dx += 1) {
+        for (let wy = 0; wy <= 1; wy += 1) {
+          push(ax + dx, wy, wz, (dx + wy) % 2 === 0 ? PALETTE.ink : PALETTE.metalDark);
+        }
+      }
+      push(ax, 1, wz, PALETTE.metalLight, false, 0.5);
+      push(ax + 1, 0, wz, PALETTE.metalDeep, false, 0.5);
+    }
+  }
+  // Солнечная панель на палубе.
+  for (let gx = -2; gx <= 1; gx += 1) {
+    for (let gz = -1; gz <= 1; gz += 1) {
+      if ((gx + gz) % 2 === 0) push(gx + 0.1, 3.55, gz + 0.1, PALETTE.blueDark, false, 0.75);
+    }
+  }
+  // Мачта с камерой и тарелкой-антенной.
+  push(1.4, 4, -0.4, PALETTE.metalDark);
+  push(1.4, 5, -0.4, PALETTE.metalDark);
+  push(0.6, 5.6, -0.3, PALETTE.metalLight, false, 0.9);
+  push(1.4, 5.6, -0.5, PALETTE.metalLight, false, 0.9);
+  push(0.6, 5.6, 0.2, PALETTE.cyan, true, 0.55);
+  push(-1.6, 4, 0, PALETTE.metalLight);
+  push(-1.6, 4.8, 0, PALETTE.gold, false, 1.5);
+  push(-2.3, 5.2, 0, PALETTE.metalLight, false, 0.6);
+  push(-0.9, 5.2, 0, PALETTE.metalLight, false, 0.6);
+  // Фары-прожекторы впереди.
+  push(3.4, 2.6, -0.6, PALETTE.warm, true, 0.6);
+  push(3.4, 2.6, 0.8, PALETTE.warm, true, 0.6);
+  // Маленький флажок на корме.
+  push(-2.8, 4, 0, PALETTE.metalDark, false, 0.5);
+  push(-2.8, 4.7, 0, PALETTE.red, false, 0.6);
+
+  kit.voxels(voxels, TARIFF_SIZE, x, 0, z);
+  addScrapLabel(kit, DIORAMA_TEXTS.tariff, '#5cc8ff', 1.9, x, 2.85, z + 0.15);
+}
+
+/** B2. «marketplace»: заметная пузатая ракета своей формы в левом ближнем углу. */
 export function buildMarketplace(kit: Kit): void {
   const { x, z } = LAYOUT.marketplace;
   const voxels: Voxel[] = [];
@@ -293,5 +305,5 @@ export function buildMarketplace(kit: Kit): void {
   // Чуть наклонена и развёрнута к зрителю.
   rocket.rotation.set(0.04, 0.55, -0.09);
 
-  addScrapLabel(kit, DIORAMA_TEXTS.marketplace, '#f08a3c', 2.4, x, 4.7, z + 0.5);
+  addScrapLabel(kit, DIORAMA_TEXTS.marketplace, '#f08a3c', 2.7, x, 6.95, z + 0.5);
 }

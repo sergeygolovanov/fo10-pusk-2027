@@ -46,8 +46,9 @@ src/
   rocket.ts      — ракета «UR»: модель, order вокселей, показ по прогрессу, декали «UR» и «QA approved» (этап 2)
   props.ts       — сборка диорамы (этап 1): createDiorama(), реэкспорт LAYOUT/SIZE
   diorama/       — модули объектов диорамы: layout (LAYOUT, TEAM_SPOTS), kit, base (подиум, площадка, небо),
-                   fence (волна покраски), office, tree (вспышка гирлянды), scrap (монстр PP20, луноход tariff,
-                   ракета marketplace), workshop (BACKLOG, кофе, КПП, web2, снеговик), clutter
+                   fence (волна покраски), office (экран на созвоне), tree (вспышки, переливы, прыжок),
+                   scrap (монстр PP20, луноход tariff, крупная ракета marketplace), workshop (BACKLOG, кофе, КПП,
+                   web2, снеговик), clutter
   labels.ts      — CanvasTexture-таблички и вывески (общий помощник для props/board)
   characters.ts  — батч воксельного чиби: 3 общих InstancedMesh, createRig(), 20 поз, предметы в руках,
                    включая кисти/валики для сцены покраски забора (этапы 0, 3)

@@ -7,14 +7,12 @@ import { PALETTE } from '../data';
 import { createCanvasTexture } from '../labels';
 import type { Voxel } from '../voxel';
 import type { Kit } from './kit';
-import { HALF, LAYOUT, SIZE } from './layout';
+import { HALF, LAYOUT, REPAIR_PAD, SIZE } from './layout';
 
 const SNOW_TOP = 0.4;
 const BASE_HEIGHT = 1.1;
 const PLINTH_HEIGHT = 0.35;
 const MOUND_SIZE = 0.55;
-const PAD_SIZE = 0.36;
-const PAD_RADIUS = 3.3;
 const STAR_COUNT = 260;
 
 /** Подиум: снежный верх ровно на y = 0, тёмный срез и плинтус снизу. */
@@ -64,7 +62,7 @@ export function buildBase(kit: Kit): void {
 
 /** A. Ремонтная площадка: круглая платформа с предупреждающим кольцом и огнями по краю. */
 export function buildRepairPad(kit: Kit): void {
-  const radius = PAD_RADIUS / PAD_SIZE;
+  const radius = REPAIR_PAD.radius / REPAIR_PAD.size;
   const voxels: Voxel[] = [];
 
   for (let dx = -Math.ceil(radius); dx <= Math.ceil(radius); dx += 1) {
@@ -95,7 +93,7 @@ export function buildRepairPad(kit: Kit): void {
     });
   }
 
-  kit.voxels(voxels, PAD_SIZE, LAYOUT.repairPad.x, 0, LAYOUT.repairPad.z);
+  kit.voxels(voxels, REPAIR_PAD.size, LAYOUT.repairPad.x, 0, LAYOUT.repairPad.z);
 }
 
 /** J. Ночное небо: луна-спрайт и вращаемое звёздное поле. */

@@ -5,6 +5,12 @@
 export const SIZE = 32;
 export const HALF = SIZE / 2;
 
+/** Ремонтная площадка под ракету: размер вокселя и радиус диска в мировых единицах. */
+export const REPAIR_PAD = {
+  size: 0.36,
+  radius: 3.3,
+} as const;
+
 export const LAYOUT = {
   /** A. Ремонтный бокс: площадка под ракету «UR». */
   repairPad: { x: -4.8, z: -0.5 },

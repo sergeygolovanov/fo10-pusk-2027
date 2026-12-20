@@ -131,6 +131,8 @@ export const DIORAMA_TEXTS = {
   fenceBrand: 'FO10 · 2027',
   fenceGain: '+15%',
   fenceDone: '100%',
+  rocketName: 'UR',
+  qaApproved: 'QA approved',
 } as const;
 
 export type Headgear = 'helmet' | 'headphones' | 'beret' | 'none';

@@ -2,7 +2,7 @@
  * Планировка диорамы (init.md §5): размеры основания и опорные точки сцены.
  * Мировые координаты XZ, верх снега — y = 0, +Z — к зрителю, +X — вправо.
  */
-export const SIZE = 32;
+export const SIZE = 38;
 export const HALF = SIZE / 2;
 
 /** Ремонтная площадка под ракету: размер вокселя и радиус диска в мировых единицах. */
@@ -13,25 +13,27 @@ export const REPAIR_PAD = {
 
 export const LAYOUT = {
   /** A. Ремонтный бокс: площадка под ракету «UR». */
-  repairPad: { x: -4.8, z: -0.5 },
+  repairPad: { x: -6.2, z: -0.8 },
   /** C. Ёлка. */
-  tree: { x: 5.8, z: -1.2 },
+  tree: { x: 8.8, z: -2.0 },
   /** E. Ящик BACKLOG. */
-  backlog: { x: -1.6, z: 8.2 },
+  backlog: { x: -3.8, z: 12.4 },
   /** D. Офис PO. */
-  office: { x: 10.6, z: -11.2 },
+  office: { x: 14.4, z: -13.4 },
   /** I. Кофе-поинт. */
-  coffee: { x: 3.4, z: 9.4 },
+  coffee: { x: 3.6, z: 13.0 },
   /** G. Вход / КПП. */
-  entrance: { x: 12.6, z: 11.2 },
+  entrance: { x: 15.4, z: 14.2 },
   /** B. Свалка запчастей. */
-  scrap: { x: -10.8, z: 5.2 },
+  scrap: { x: -14.6, z: 4.0 },
   /** H. Угол «web2». */
-  web2: { x: -12.4, z: -13.5 },
+  web2: { x: -16.3, z: -16.0 },
   /** Снеговик. */
-  snowman: { x: 9.7, z: 6.9 },
+  snowman: { x: 13.8, z: 8.6 },
   /** L. Забор с показателями (задняя стена). */
-  fenceZ: -14.42,
+  fenceZ: -17.7,
+  /** F. LED-табло процесса над забором (CanvasTexture 1024×512, параллельно забору). */
+  board: { x: -8.8, y: 9.5, z: -17.9, width: 12, height: 6 },
   /** Высота пола в офисе PO (2-й уровень). */
   officeFloorY: 4.2,
 } as const;
@@ -51,13 +53,13 @@ export const TEAM_SPOTS = {
   poLadderTop: { x: LAYOUT.office.x - 2.15, z: LAYOUT.office.z + 2.7 },
   poLadderBottom: { x: LAYOUT.office.x - 2.15, z: LAYOUT.office.z + 3.45 },
   /**
-   * Праздник: PO с тостом в центре ближнего ряда перед ёлкой, остальные — двумя
-   * дугами вокруг него в шахматном порядке, все лицом к зрителю (домашней камере).
+   * Праздник: PO с тостом в центре перед ёлкой, остальные — двумя дугами вокруг него
+   * в шахматном порядке, все лицом к зрителю (домашней камере).
    * Оси кадра: right — вправо по экрану, toward — навстречу камере.
    */
   celebrate: {
-    po: { x: 7.9, z: 5.0 },
-    /** Курс «лицом к зрителю»: направление домашней камеры (27, 37) в плане. */
+    po: { x: 4.9, z: 6.0 },
+    /** Курс «лицом к зрителю»: направление домашней камеры в плане. */
     yaw: 0.63,
     right: [0.815, -0.579] as const,
     toward: [0.59, 0.81] as const,
@@ -67,17 +69,19 @@ export const TEAM_SPOTS = {
      */
     front: {
       count: 8,
-      inner: 1.85,
-      spacing: 1.35,
-      depth: -0.55,
-      bow: -0.15,
+      inner: 1.9,
+      spacing: 1.8,
+      offset: 0,
+      depth: -0.8,
+      bow: -0.2,
       order: [0, 4, 1, 5, 2, 6, 3, 7] as const,
     },
     /** Дальний ряд: 7 человек в шахматном порядке за спиной PO. */
     back: {
       count: 7,
-      spacing: 1.35,
-      depth: -1.6,
+      spacing: 1.8,
+      offset: 0.9,
+      depth: -2.0,
       bow: 0.15,
     },
   },
@@ -87,22 +91,22 @@ export const TEAM_SPOTS = {
    * ёлкой и постаментом офиса — четверо: фронтендеры впереди, PO и lead за ними.
    */
   fence: {
-    rowsZ: [-13.0, -11.7] as const,
-    left: { xFrom: -11.5, xTo: -4.6, count: 6, backShift: 0.69 },
-    right: { front: [0.6, 3.9] as const, back: [2.4, 4.6] as const },
+    rowsZ: [-16.1, -14.8] as const,
+    left: { xFrom: -14.0, xTo: -4.5, count: 6, backShift: 0.95 },
+    right: { front: [5.3, 6.9] as const, back: [5.9, 7.5] as const },
   },
   /**
    * Запуск: все 16 танцуют лицом к зрителю двумя шеренгами перед ракетой
    * (та же система кадровых осей, что и у праздника; ракета остаётся слева-позади).
    */
   launch: {
-    center: { x: 5.8, z: 4.8 },
+    center: { x: 4.5, z: 6.3 },
     yaw: 0.63,
     right: [0.815, -0.579] as const,
     toward: [0.59, 0.81] as const,
     rows: [
-      { count: 8, spacing: 1.45, offset: 0, depth: 0, bow: -0.25 },
-      { count: 8, spacing: 1.45, offset: 0.725, depth: -1.4, bow: 0.2 },
+      { count: 8, spacing: 1.75, offset: -0.4375, depth: -0.75, bow: -0.2 },
+      { count: 8, spacing: 1.75, offset: 0.4375, depth: -2.15, bow: 0.15 },
     ] as const,
   },
 } as const;

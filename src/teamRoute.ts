@@ -20,9 +20,11 @@ export type RouteNodeId =
   | 'frontTree'
   | 'frontCenter'
   | 'coffeeLane'
+  | 'barrelTop'
   | 'barrelLeft'
   | 'corridor'
   | 'drop'
+  | 'backlogLeft'
   | 'frontLeft'
   | 'leftLane'
   | 'scrap'
@@ -36,23 +38,25 @@ interface GraphNode extends RouteStop {
 
 /** Опорные точки территории: идея-точки, коридор к BACKLOG и обходы препятствий. */
 const NODES: readonly GraphNode[] = [
-  { id: 'officeFront', x: 8.6, z: -6.2 },
-  { id: 'rightLane', x: 8.7, z: 2.0 },
-  { id: 'snowman', x: 7.2, z: 5.2 },
-  { id: 'entrance', x: 11.8, z: 9.5 },
-  { id: 'entranceGate', x: 11.8, z: 5.6 },
-  { id: 'frontTree', x: 4.8, z: 4.2 },
-  { id: 'frontCenter', x: 3.0, z: 6.2 },
-  { id: 'coffeeLane', x: 1.6, z: 7.4 },
-  { id: 'barrelLeft', x: -1.6, z: 5.7 },
-  { id: 'corridor', x: 0.65, z: 10.6 },
+  { id: 'officeFront', x: 11.2, z: -7.6 },
+  { id: 'rightLane', x: 12.4, z: 2.8 },
+  { id: 'snowman', x: 11.6, z: 5.6 },
+  { id: 'entrance', x: 14.6, z: 11.8 },
+  { id: 'entranceGate', x: 11.4, z: 10.2 },
+  { id: 'frontTree', x: 4.6, z: 3.6 },
+  { id: 'frontCenter', x: 3.2, z: 8.2 },
+  { id: 'coffeeLane', x: 1.8, z: 10.2 },
+  { id: 'barrelTop', x: -1.4, z: 7.2 },
+  { id: 'barrelLeft', x: -3.2, z: 6.2 },
+  { id: 'corridor', x: 0.2, z: 15.2 },
   { id: 'drop', x: TEAM_SPOTS.backlogDrop.x, z: TEAM_SPOTS.backlogDrop.z },
-  { id: 'frontLeft', x: -7.4, z: 9.9 },
-  { id: 'leftLane', x: -7.0, z: 5.2 },
-  { id: 'scrap', x: -10.4, z: 2.2 },
-  { id: 'padFront', x: 0.5, z: 1.0 },
-  { id: 'behindRight', x: 1.8, z: -5.4 },
-  { id: 'web2', x: -9.0, z: -8.2 },
+  { id: 'backlogLeft', x: -6.4, z: 15.2 },
+  { id: 'frontLeft', x: -10.2, z: 12.6 },
+  { id: 'leftLane', x: -10.2, z: 7.8 },
+  { id: 'scrap', x: -14.6, z: 1.2 },
+  { id: 'padFront', x: 0.9, z: 0.4 },
+  { id: 'behindRight', x: 1.6, z: -6.2 },
+  { id: 'web2', x: -15.6, z: -14.6 },
 ];
 
 /** Идея-точки, куда аналитики бегают за письмами (порядок обхода — по кругу). */
@@ -84,19 +88,19 @@ const OBSTACLES: readonly Obstacle[] = [
   // Ёлка с подарками, мандаринами и оливье.
   { kind: 'circle', x: LAYOUT.tree.x, z: LAYOUT.tree.z, r: 2.7 },
   // Постамент офиса PO (с лестницей).
-  { kind: 'rect', minX: 7.1, maxX: 14.1, minZ: -14.3, maxZ: -8.1 },
+  { kind: 'rect', minX: 10.9, maxX: 17.9, minZ: -16.5, maxZ: -10.3 },
   // Снеговик с руками-ветками.
   { kind: 'circle', x: LAYOUT.snowman.x, z: LAYOUT.snowman.z, r: 1.85 },
   // Кофе-поинт.
-  { kind: 'rect', minX: 1.4, maxX: 5.4, minZ: 8.35, maxZ: 10.45 },
+  { kind: 'rect', minX: 1.6, maxX: 5.6, minZ: 11.95, maxZ: 14.05 },
   // Доска burn-down на ножке.
-  { kind: 'rect', minX: 4.45, maxX: 7.35, minZ: 8.0, maxZ: 9.2 },
+  { kind: 'rect', minX: 5.25, maxX: 8.15, minZ: 11.6, maxZ: 12.8 },
   // Ящик BACKLOG.
-  { kind: 'rect', minX: -3.3, maxX: 0.1, minZ: 6.5, maxZ: 9.9 },
+  { kind: 'rect', minX: -5.52, maxX: -2.08, minZ: 10.68, maxZ: 14.12 },
   // Свалка запчастей.
-  { kind: 'rect', minX: -13.9, maxX: -7.7, minZ: 3.3, maxZ: 8.7 },
+  { kind: 'rect', minX: -17.9, maxX: -11.5, minZ: 2.1, maxZ: 7.5 },
   // Бочки у площадки.
-  { kind: 'rect', minX: -0.62, maxX: 2.54, minZ: 2.02, maxZ: 5.06 },
+  { kind: 'rect', minX: -2.3, maxX: 0.86, minZ: 2.5, maxZ: 5.42 },
 ];
 
 /** Пересекает ли отрезок A→B отрезок C→D (ориентации и границы). */

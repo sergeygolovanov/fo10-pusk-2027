@@ -11,12 +11,12 @@ import type { Voxel } from '../voxel';
 import type { Kit } from './kit';
 import { LAYOUT } from './layout';
 
-const FENCE_WIDTH = 29.5;
+const FENCE_WIDTH = 35.5;
 const FENCE_HEIGHT = 4.15;
-const TEX_W = 1536;
+const TEX_W = 1848;
 const TEX_H = 216;
 const POST_SIZE = 0.34;
-const POST_XS: readonly number[] = [-14.4, -10.3, -6.2, -2.1, 2.1, 6.2, 10.3, 14.4];
+const POST_XS: readonly number[] = [-17.2, -12.9, -8.6, -4.3, 0, 4.3, 8.6, 12.9, 17.2];
 const FONT = 'system-ui, "Segoe UI", Arial, sans-serif';
 
 export interface FenceHandle {
@@ -129,9 +129,9 @@ function drawFence(ctx: CanvasRenderingContext2D, w: number, h: number, painted:
 
   // Столбчатый график слева.
   const bars = 8;
-  const barW = 24;
-  const gap = 12;
-  const startX = 66;
+  const barW = 29;
+  const gap = 14;
+  const startX = 80;
   const baseline = 184;
   const barColors = [PALETTE.gold, PALETTE.cyan, PALETTE.pink, PALETTE.warm].map((c) => `#${c.toString(16).padStart(6, '0')}`);
   ctx.fillStyle = ink;
@@ -142,10 +142,10 @@ function drawFence(ctx: CanvasRenderingContext2D, w: number, h: number, painted:
     ctx.fillRect(startX + i * (barW + gap), baseline - barHeight, barW, barHeight);
   }
 
-  centeredText(ctx, DIORAMA_TEXTS.fenceGain, 520, h / 2, 86, painted ? '#fff3c4' : ink);
-  drawRocket(ctx, 820, 108, 172, painted ? '#fff3dc' : ink, painted ? '#5cc8ff' : '#4d576b', painted ? '#f2c14e' : ink);
-  centeredText(ctx, DIORAMA_TEXTS.fenceDone, 1100, h / 2, 86, ink);
-  centeredText(ctx, DIORAMA_TEXTS.fenceBrand, 1378, h / 2, 44, ink);
+  centeredText(ctx, DIORAMA_TEXTS.fenceGain, 626, h / 2, 86, painted ? '#fff3c4' : ink);
+  drawRocket(ctx, 986, 108, 172, painted ? '#fff3dc' : ink, painted ? '#5cc8ff' : '#4d576b', painted ? '#f2c14e' : ink);
+  centeredText(ctx, DIORAMA_TEXTS.fenceDone, 1323, h / 2, 86, ink);
+  centeredText(ctx, DIORAMA_TEXTS.fenceBrand, 1658, h / 2, 44, ink);
 
   ctx.restore();
 }

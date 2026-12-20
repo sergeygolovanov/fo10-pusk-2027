@@ -30,11 +30,11 @@ export function buildClutter(kit: Kit): void {
       }
     }
   };
-  addBarrel(0, 11, PALETTE.red);
-  addBarrel(5, 15, PALETTE.blue);
+  addBarrel(-7, 13, PALETTE.red);
+  addBarrel(-2, 17, PALETTE.blue);
 
   // Бухта кабеля у площадки.
-  const coilX = -8;
+  const coilX = -46;
   const coilZ = 8;
   for (let ix = 0; ix <= 6; ix += 1) {
     for (let iz = 0; iz <= 4; iz += 1) {
@@ -48,10 +48,10 @@ export function buildClutter(kit: Kit): void {
 
   // Кабель-шнур от площадки к офису PO (линия по сетке, без дублей).
   const seen = new Set<string>();
-  const startX = -1.6;
-  const startZ = -2.4;
-  const endX = 7.2;
-  const endZ = -8.6;
+  const startX = -2.8;
+  const startZ = -3.2;
+  const endX = 10.6;
+  const endZ = -10.8;
   for (let step = 0; step <= 140; step += 1) {
     const t = step / 140;
     const gx = Math.round((startX + (endX - startX) * t) / CLUTTER_SIZE);
@@ -64,7 +64,7 @@ export function buildClutter(kit: Kit): void {
 
   // Лопата у ящика BACKLOG.
   const shovelX = 1;
-  const shovelZ = 39;
+  const shovelZ = 55;
   put(shovelX, 0, shovelZ, PALETTE.metalLight);
   put(shovelX, 1, shovelZ, PALETTE.metalLight);
   put(shovelX, 2, shovelZ, PALETTE.metalLight);
@@ -74,8 +74,8 @@ export function buildClutter(kit: Kit): void {
   put(shovelX, 0, shovelZ + 1, PALETTE.snow);
 
   // Ящик с инструментом у площадки.
-  const boxX = -13;
-  const boxZ = -21;
+  const boxX = -46;
+  const boxZ = -20;
   for (let ix = 0; ix < 5; ix += 1) {
     for (let iz = 0; iz < 3; iz += 1) {
       for (let gy = 0; gy < 3; gy += 1) {
@@ -88,17 +88,17 @@ export function buildClutter(kit: Kit): void {
   put(boxX + 2, 3, boxZ + 1, PALETTE.metal);
 
   // Сугробы у старой таблички «web2».
-  for (let gx = -57; gx <= -47; gx += 1) {
-    put(gx, 0, -55, PALETTE.snowShade);
-    if (gx % 4 === 0) put(gx, 1, -55, PALETTE.snow);
-    if (gx % 3 !== 0) put(gx, 0, -56, PALETTE.snow);
+  for (let gx = -72; gx <= -62; gx += 1) {
+    put(gx, 0, -69, PALETTE.snowShade);
+    if (gx % 4 === 0) put(gx, 1, -69, PALETTE.snow);
+    if (gx % 3 !== 0) put(gx, 0, -70, PALETTE.snow);
   }
 
   kit.voxels(list, CLUTTER_SIZE);
 
-  // Плакат «Спринт 1 из 1» на столбе перед забором.
-  const posterX = -8.6;
-  const posterZ = -13.82;
+  // Плакат «Спринт 1 из 1» на столбе перед забором (правее ёлки, рядом с фронтендерами).
+  const posterX = 8.8;
+  const posterZ = LAYOUT.fenceZ + 0.6;
   kit.box(kit.matte(PALETTE.woodDark, 0.92), 0.18, 3.2, 0.18, posterX, 1.6, posterZ - 0.06);
   kit.box(kit.matte(PALETTE.wood, 0.9), 2.35, 1.3, 0.1, posterX, 2.75, posterZ);
   const posterStyle: LabelStyle = {
@@ -147,8 +147,8 @@ export function buildClutter(kit: Kit): void {
   );
 
   // Burn-down, который не горит: доска на ножке у кофе-поинта.
-  const burnX = 5.9;
-  const burnZ = 8.6;
+  const burnX = 6.7;
+  const burnZ = 12.2;
   kit.box(kit.matte(PALETTE.woodDark, 0.92), 0.16, 1.9, 0.16, burnX, 0.95, burnZ + 0.06);
   kit.box(kit.matte(PALETTE.wood, 0.9), 1.9, 1.35, 0.1, burnX, 2.05, burnZ);
   const burnTexture = createCanvasTexture(384, 256, (ctx, w, h) => {

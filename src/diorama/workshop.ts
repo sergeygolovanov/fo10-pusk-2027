@@ -194,7 +194,7 @@ export function buildEntrance(kit: Kit): void {
   // Следы на снегу: цепочка от арки в сторону сцены (один InstancedMesh).
   const prints = 12;
   const from = new THREE.Vector2(x, z);
-  const to = new THREE.Vector2(5.4, 6.6);
+  const to = new THREE.Vector2(8.1, 9.6);
   const direction = to.clone().sub(from);
   const length = direction.length();
   direction.divideScalar(length);

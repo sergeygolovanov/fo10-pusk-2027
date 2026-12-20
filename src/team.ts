@@ -104,24 +104,24 @@ const LADDER_BOTTOM = TEAM_SPOTS.poLadderBottom;
 const RING_ASSIGN = {
   tester: { radius: TEAM_SPOTS.rocketRing, angles: [1.15, 1.55, 1.95] },
   developer: { radius: TEAM_SPOTS.rocketRing, angles: [2.55, 3.2, 4.55] },
-  frontend: { radius: TEAM_SPOTS.frontendRing, angles: [0.0, 0.38], swing: 0.32 },
+  frontend: { radius: TEAM_SPOTS.frontendRing, angles: [0.0, 0.38], swing: 0.28 },
 } as const;
 
-const LEAD_HOME = { x: 1.9, z: 0.6 };
+const LEAD_HOME = { x: 2.2, z: 1.6 };
 const LEAD_PATROL: readonly { x: number; z: number }[] = [
-  { x: 7.2, z: -6.3 },
-  { x: 2.2, z: -0.2 },
-  { x: 0.9, z: 5.9 },
-  { x: 3.2, z: 2.6 },
+  { x: 10.6, z: -6.4 },
+  { x: 1.4, z: -0.6 },
+  { x: 0.9, z: 7.0 },
+  { x: 4.2, z: 0.8 },
 ];
 
 const ANALYST_HOMES: readonly { x: number; z: number }[] = [
-  { x: -4.2, z: 7.4 },
-  { x: -0.6, z: 6.4 },
-  { x: 2.6, z: 6.0 },
-  { x: -6.8, z: 6.6 },
-  { x: 5.2, z: 6.8 },
-  { x: -3.0, z: 10.6 },
+  { x: -6.8, z: 9.8 },
+  { x: -1.2, z: 11.2 },
+  { x: 1.2, z: 8.4 },
+  { x: -9.0, z: 8.6 },
+  { x: 6.2, z: 8.6 },
+  { x: -5.2, z: 16.4 },
 ];
 
 function hash01(n: number): number {
@@ -182,26 +182,29 @@ function homeSpotFor(actor: { role: RoleId; roleIndex: number }): { x: number; z
  */
 function celebrateSpot(orderIndex: number): { x: number; z: number } {
   const { front, back, right, toward } = TEAM_SPOTS.celebrate;
-  let baseS: number;
+  let bowS: number;
+  let offsetS: number;
   let depthBase: number;
   if (orderIndex < front.order.length) {
     const slot = front.order[orderIndex] ?? 0;
     const wing = front.count / 2;
     const side = slot < wing ? -1 : 1;
     const rank = slot % wing;
-    baseS = side * (front.inner + rank * front.spacing);
+    bowS = side * (front.inner + rank * front.spacing);
     const halfSpan = front.inner + (wing - 1) * front.spacing;
-    depthBase = front.depth + front.bow * (baseS / halfSpan) ** 2;
+    offsetS = front.offset;
+    depthBase = front.depth + front.bow * (bowS / halfSpan) ** 2;
   } else {
     const slot = orderIndex - front.order.length;
     const half = (back.count - 1) / 2;
-    baseS = (slot - half) * back.spacing;
+    bowS = (slot - half) * back.spacing;
     const halfSpan = half * back.spacing;
-    depthBase = back.depth + back.bow * (baseS / halfSpan) ** 2;
+    offsetS = back.offset;
+    depthBase = back.depth + back.bow * (bowS / halfSpan) ** 2;
   }
   const jitterS = (hash01(orderIndex * 3.1 + 7) - 0.5) * 0.12;
   const jitterD = (hash01(orderIndex * 5.7 + 2) - 0.5) * 0.14;
-  const s = baseS + jitterS;
+  const s = bowS + offsetS + jitterS;
   const d = depthBase + jitterD;
   return {
     x: PO_CELEBRATE.x + right[0] * s + toward[0] * d,

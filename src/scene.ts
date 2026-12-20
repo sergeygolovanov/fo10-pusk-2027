@@ -20,9 +20,9 @@ export interface SceneView {
   dispose(): void;
 }
 
-// Домашняя камера: кадрирует всю диораму 32×32 (вид «кукольный домик» с фронта-справа).
-const HOME_POSITION = new THREE.Vector3(27, 21, 37);
-const HOME_TARGET = new THREE.Vector3(0, 2.8, -1.0);
+// Домашняя камера: кадрирует всю диораму 38×38 (вид «кукольный домик» с фронта-справа).
+const HOME_POSITION = new THREE.Vector3(32, 25, 44);
+const HOME_TARGET = new THREE.Vector3(0, 2.8, 0);
 
 export function createScene(canvas: HTMLCanvasElement): SceneView {
   const width = window.innerWidth;
@@ -41,9 +41,9 @@ export function createScene(canvas: HTMLCanvasElement): SceneView {
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(PALETTE.night);
-  scene.fog = new THREE.Fog(PALETTE.night, 48, 120);
+  scene.fog = new THREE.Fog(PALETTE.night, 56, 140);
 
-  const camera = new THREE.PerspectiveCamera(42, width / height, 0.1, 220);
+  const camera = new THREE.PerspectiveCamera(42, width / height, 0.1, 260);
   camera.position.copy(HOME_POSITION);
 
   const controls = new OrbitControls(camera, renderer.domElement);
@@ -51,7 +51,7 @@ export function createScene(canvas: HTMLCanvasElement): SceneView {
   controls.enableDamping = true;
   controls.dampingFactor = 0.08;
   controls.minDistance = 8;
-  controls.maxDistance = 85;
+  controls.maxDistance = 105;
   controls.maxPolarAngle = Math.PI * 0.47; // нельзя уйти под пол
   controls.update();
 

@@ -44,17 +44,18 @@ export function buildBase(kit: Kit): void {
     }
   };
 
-  const edge = Math.round((HALF - 0.6) / MOUND_SIZE); // 28
-  // Передний край — с просветом под вход.
+  const edge = Math.round((HALF - 0.6) / MOUND_SIZE); // 33
+  // Передний край — с просветом под вход (КПП в правом переднем углу).
+  const gateGap = Math.round(11.6 / MOUND_SIZE);
   for (let gx = -edge; gx <= edge; gx += 1) {
-    if (gx >= 19 && gx <= edge) continue;
+    if (gx >= gateGap && gx <= edge) continue;
     addLump(gx, edge, (gx * 7 + 13) % 5 < 2 ? 2 : 1);
   }
   // Левый и правый края.
   for (let gz = -edge + 4; gz <= edge - 4; gz += 2) {
     addLump(-edge, gz, (gz * 5 + 9) % 4 === 0 ? 2 : 1);
     const zWorld = gz * MOUND_SIZE;
-    if (zWorld > 9.2 && zWorld < 13.8) continue; // дорожка от входа
+    if (zWorld > 10.8 && zWorld < 16.8) continue; // дорожка от входа
     addLump(edge, gz, (gz * 3 + 5) % 4 === 0 ? 2 : 1);
   }
   kit.voxels(lumps, MOUND_SIZE);

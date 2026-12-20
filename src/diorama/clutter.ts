@@ -141,7 +141,7 @@ export function buildClutter(kit: Kit): void {
     calendarTexture,
     0.9,
     1.05,
-    LAYOUT.office.x - 1.8,
+    LAYOUT.office.x + 1.8,
     2.72,
     LAYOUT.office.z + 2.52,
   );

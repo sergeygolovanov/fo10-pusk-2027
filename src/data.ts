@@ -136,7 +136,17 @@ export const DIORAMA_TEXTS = {
 } as const;
 
 export type Headgear = 'helmet' | 'headphones' | 'beret' | 'none';
-export type HandItem = 'wrench' | 'none';
+export type HandItem =
+  | 'wrench'
+  | 'hammer'
+  | 'pickaxe'
+  | 'letter'
+  | 'tablet'
+  | 'torch'
+  | 'device'
+  | 'brush'
+  | 'roller'
+  | 'none';
 
 /** Конфиг воксельного чиби-человечка (init.md §3, §6). */
 export interface ChibiConfig {
@@ -147,20 +157,152 @@ export interface ChibiConfig {
   readonly hair: number;
   readonly headgear: Headgear;
   readonly headgearColor: number;
+  /** Фирменный акцент роли: галстук, шарф, лямка, экран планшета, краска. */
+  readonly accent: number;
   readonly item?: HandItem;
+  /** PO: рубашка с галстуком. */
+  readonly tie?: boolean;
+  /** Lead: шарф-акцент. */
+  readonly scarf?: boolean;
+  /** Аналитик: сумка для писем через плечо. */
+  readonly bag?: boolean;
+  /** Разработчик: светоотражающие полосы на жилете. */
+  readonly vest?: boolean;
+  /** Фронтендер: фартук. */
+  readonly apron?: boolean;
 }
 
-/** Герой стайлгайда (этап 0): разработчик в каске с гаечным ключом. */
-export const STYLE_HERO: ChibiConfig = {
-  jacket: 0xb4622f,
-  pants: 0x2b3448,
-  shoes: 0x1c2233,
-  skin: 0xf2c9a0,
-  hair: 0x5e3b26,
-  headgear: 'helmet',
-  headgearColor: 0xf0b13a,
-  item: 'wrench',
+/** Внешность ролей: цвета, головные уборы, аксессуары (init.md §6). */
+export const ROLE_LOOKS: Record<RoleId, ChibiConfig> = {
+  po: {
+    jacket: 0x3b4a6b,
+    pants: 0x242c42,
+    shoes: PALETTE.ink,
+    skin: PALETTE.skin,
+    hair: 0x4a3324,
+    headgear: 'none',
+    headgearColor: 0x4a3324,
+    accent: 0xe7c04a,
+    item: 'none',
+    tie: true,
+  },
+  lead: {
+    jacket: 0x8a3b5c,
+    pants: 0x2b2f47,
+    shoes: PALETTE.ink,
+    skin: PALETTE.skin,
+    hair: 0x7a4b2a,
+    headgear: 'none',
+    headgearColor: 0x7a4b2a,
+    accent: 0xf2d16b,
+    item: 'tablet',
+    scarf: true,
+  },
+  analyst: {
+    jacket: 0x3f7fa6,
+    pants: 0x2c3448,
+    shoes: PALETTE.ink,
+    skin: PALETTE.skin,
+    hair: 0x5e3b26,
+    headgear: 'none',
+    headgearColor: 0x5e3b26,
+    accent: 0x9ad1e8,
+    item: 'letter',
+    bag: true,
+  },
+  tester: {
+    jacket: 0x4b8f5a,
+    pants: 0x2a3540,
+    shoes: PALETTE.ink,
+    skin: PALETTE.skin,
+    hair: 0x3b2a20,
+    headgear: 'headphones',
+    headgearColor: 0xd7e3ea,
+    accent: 0x5cc8ff,
+    item: 'hammer',
+  },
+  developer: {
+    jacket: 0xb4622f,
+    pants: 0x2b3448,
+    shoes: PALETTE.ink,
+    skin: PALETTE.skin,
+    hair: 0x5e3b26,
+    headgear: 'helmet',
+    headgearColor: 0xf0b13a,
+    accent: 0xf0b13a,
+    item: 'wrench',
+    vest: true,
+  },
+  frontend: {
+    jacket: 0x6b4aa0,
+    pants: 0x33294a,
+    shoes: PALETTE.ink,
+    skin: PALETTE.skin,
+    hair: 0x2c2233,
+    headgear: 'beret',
+    headgearColor: 0xeb7aa0,
+    accent: 0xeb7aa0,
+    item: 'brush',
+    apron: true,
+  },
 };
+
+/** Предметы в руках по порядку персонажей внутри роли (init.md §6). */
+export const ROLE_ITEMS: Record<RoleId, readonly HandItem[]> = {
+  po: ['none'],
+  lead: ['tablet'],
+  analyst: ['letter'],
+  tester: ['hammer', 'pickaxe', 'device'],
+  developer: ['wrench', 'torch', 'wrench'],
+  frontend: ['brush', 'roller'],
+};
+
+/** Конфиг одного из 16 персонажей: кто это и как выглядит. */
+export interface TeammateConfig {
+  readonly id: string;
+  readonly role: RoleId;
+  readonly name: string;
+  /** Подпись «роль (имя)» — только для карточки и hover (init.md §6). */
+  readonly label: string;
+  readonly look: ChibiConfig;
+}
+
+/** Все 16 персонажей команды из CHARACTERS и ROLE_LOOKS. */
+export const TEAMMATES: readonly TeammateConfig[] = CHARACTERS.flatMap((def) =>
+  def.names.map((name, index) => ({
+    id: `${def.id}-${index}`,
+    role: def.id,
+    name,
+    label: `${def.role} (${name})`,
+    look: { ...ROLE_LOOKS[def.id], item: ROLE_ITEMS[def.id][index] ?? ROLE_LOOKS[def.id].item ?? 'none' },
+  })),
+);
+
+/** Скорости и тайминги поведения персонажей (мир. ед./с, секунды). */
+export const TEAM_TUNING = {
+  /** Обычная походка и бег с письмом. */
+  walkSpeed: 1.7,
+  runSpeed: 3.8,
+  leadSpeed: 2.6,
+  /** Скорость перебежек в сюжетных сценах (праздник, забор, запуск). */
+  sceneRunSpeed: 4.9,
+  /** PO опаздывает к ёлке и потому бежит быстрее всех. */
+  poSceneSpeed: 6.2,
+  /** PO возвращается в будку не спеша. */
+  poWalkSpeed: 2.4,
+  /** Подъём/спуск PO по лестнице в офис. */
+  climbSpeed: 3.0,
+  /** Медленная походка фронтендеров вдоль ракеты. */
+  frontendSpeed: 0.95,
+  /** Плавность поворота (рад/с). */
+  turnSpeed: 9,
+  /** Паузы работы на точках (сек), разброс по индексу. */
+  workMin: 1.6,
+  workMax: 2.8,
+  /** Задержка перед рывком в сюжетных сценах (сек). */
+  celebrateStagger: 0.07,
+  fenceStagger: 0.07,
+} as const;
 
 /** Масштаб модели человечка: ~13,3 локальных вокселя × 0,26 ≈ 3,45 мир. единицы. */
 export const CHARACTER_SCALE = 0.26;

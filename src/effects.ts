@@ -150,3 +150,68 @@ export function createBlobShadow(radius = 1.4, opacity = 0.42): BlobShadow {
     },
   };
 }
+
+export interface BlobShadowBatch {
+  readonly mesh: THREE.InstancedMesh;
+  /** Ставит тень номер index на снег в точку (x, y, z) с масштабом scale. */
+  set(index: number, x: number, y: number, z: number, scale?: number): void;
+  /** Прячет тень (нулевой масштаб). */
+  hide(index: number): void;
+  dispose(): void;
+}
+
+/** Пачка blob-теней одним InstancedMesh: все 16 персонажей — один draw call. */
+export function createBlobShadowBatch(count: number, radius = 1.45, opacity = 0.42): BlobShadowBatch {
+  const texture = makeRadialTexture(
+    [
+      [0, `rgba(5,10,24,${opacity})`],
+      [0.55, `rgba(5,10,24,${opacity * 0.55})`],
+      [1, 'rgba(5,10,24,0)'],
+    ],
+    64,
+  );
+  const geometry = new THREE.PlaneGeometry(radius * 2, radius * 2);
+  const material = new THREE.MeshBasicMaterial({
+    map: texture,
+    transparent: true,
+    depthWrite: false,
+    toneMapped: false,
+  });
+  const mesh = new THREE.InstancedMesh(geometry, material, count);
+  mesh.name = 'blob-shadows';
+  mesh.frustumCulled = false;
+  mesh.renderOrder = 1;
+  mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+
+  const matrix = new THREE.Matrix4();
+  const position = new THREE.Vector3();
+  const scaleVector = new THREE.Vector3();
+  const quaternion = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2);
+
+  const write = (index: number, x: number, y: number, z: number, scale: number): void => {
+    position.set(x, y, z);
+    scaleVector.set(scale, scale, scale);
+    matrix.compose(position, quaternion, scaleVector);
+    mesh.setMatrixAt(index, matrix);
+    mesh.instanceMatrix.needsUpdate = true;
+  };
+
+  for (let i = 0; i < count; i += 1) write(i, 0, 0, 0, 0);
+
+  return {
+    mesh,
+    set(index, x, y, z, scale = 1): void {
+      write(index, x, y, z, scale);
+    },
+    hide(index): void {
+      write(index, 0, 0, 0, 0);
+    },
+    dispose(): void {
+      mesh.removeFromParent();
+      mesh.dispose();
+      texture.dispose();
+      geometry.dispose();
+      material.dispose();
+    },
+  };
+}

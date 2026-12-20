@@ -8,7 +8,7 @@ import { DIORAMA_TEXTS, PALETTE } from '../data';
 import { createCanvasTexture } from '../labels';
 import type { Voxel } from '../voxel';
 import type { Kit } from './kit';
-import { LAYOUT } from './layout';
+import { LAYOUT, TEAM_SPOTS } from './layout';
 
 const OFFICE_W = 5.6;
 const OFFICE_D = 4.8;
@@ -106,26 +106,31 @@ export function buildOffice(kit: Kit): void {
     }
   }
 
-  // Лестница на передней стенке постамента (слева, чтобы не закрывать экран).
-  const ladderZ = 12.1;
-  const ladderCenterX = -8;
-  for (const sx of [-1, 1] as const) {
-    for (let gy = 0; gy < 19; gy += 1) {
-      frame.push({ x: ladderCenterX + sx * 3.2, y: gy + 0.5, z: ladderZ, color: PALETTE.metalLight });
-    }
-  }
-  for (const gy of [3, 6, 9, 12, 15, 18]) {
-    for (let gx = -3; gx <= 3; gx += 1) {
-      frame.push({ x: ladderCenterX + gx, y: gy + 0.5, z: ladderZ, color: PALETTE.metal });
-    }
-  }
-
-  // Тёплые фонарики под крышей.
-  frame.push({ x: -colX, y: beamY, z: ladderZ + 0.7, color: PALETTE.warm, glow: true });
-  frame.push({ x: colX, y: beamY, z: ladderZ + 0.7, color: PALETTE.warm, glow: true });
-  frame.push({ x: 0, y: beamY, z: ladderZ + 0.7, color: PALETTE.gold, glow: true });
+  // Тёплые фонарики под крышей, на линии передней стеклянной стены.
+  const lampZ = 12.8;
+  frame.push({ x: -colX, y: beamY, z: lampZ, color: PALETTE.warm, glow: true });
+  frame.push({ x: colX, y: beamY, z: lampZ, color: PALETTE.warm, glow: true });
+  frame.push({ x: 0, y: beamY, z: lampZ, color: PALETTE.gold, glow: true });
 
   kit.voxels(frame, FRAME_SIZE, x, floorY, z);
+
+  // Лестница ведёт с земли на пол будки (слева на переднем ребре плиты, чтобы не закрывать экран).
+  // Отдельная воксельная группа от нуля координат: 4,2 / 0,22 ≈ 19 вокселей в высоту.
+  const ladderZ = 12.9;
+  const ladderCenterX = (TEAM_SPOTS.poLadderTop.x - x) / FRAME_SIZE;
+  const ladderTop = Math.round(floorY / FRAME_SIZE) + 0.5; // чуть выше плиты пола
+  const ladder: Voxel[] = [];
+  for (const sx of [-1, 1] as const) {
+    for (let gy = 0; gy < ladderTop; gy += 1) {
+      ladder.push({ x: ladderCenterX + sx * 3.2, y: gy + 0.5, z: ladderZ, color: PALETTE.metalLight });
+    }
+  }
+  for (let gy = 3; gy < ladderTop; gy += 3) {
+    for (let gx = -3; gx <= 3; gx += 1) {
+      ladder.push({ x: ladderCenterX + gx, y: gy + 0.5, z: ladderZ, color: PALETTE.metal });
+    }
+  }
+  kit.voxels(ladder, FRAME_SIZE, x, 0, z);
 
   // Большой экран на задней стене будки.
   const screenTexture = createCanvasTexture(512, 256, drawPoScreen);

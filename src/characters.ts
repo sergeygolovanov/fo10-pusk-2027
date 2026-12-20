@@ -1,49 +1,12 @@
 /**
- * Воксельные чиби-человечки (init.md §3, §6).
- * Этап 0: фабрика одного персонажа из боксов + idle-анимация.
- * Этап 3: все 16 персонажей из CHARACTERS и FSM ролей (idle → walk → work → react → flee → celebrate → paint → return).
+ * Воксельные чиби-человечки (init.md §3, §6): фабрика рига из боксов и общий батч.
+ * Все 16 персонажей рисуются тремя InstancedMesh (PBR, металл, unlit) — 3 draw call на команду.
+ * Позы (анимации) задаёт team.ts через группы рига: body, head, руки, ноги, предмет.
  */
 import * as THREE from 'three';
-import { CHARACTER_SCALE, PALETTE, type ChibiConfig, type Headgear } from './data';
-import { createBlobShadow, type BlobShadow } from './effects';
+import { CHARACTER_SCALE, PALETTE, type ChibiConfig, type HandItem, type Headgear } from './data';
 
 const UNIT_BOX = new THREE.BoxGeometry(1, 1, 1);
-
-type CachedMaterial = THREE.MeshStandardMaterial | THREE.MeshBasicMaterial;
-const materialCache = new Map<string, CachedMaterial>();
-
-function matte(color: number, roughness = 0.82): THREE.MeshStandardMaterial {
-  const key = `matte:${color}:${roughness}`;
-  const cached = materialCache.get(key);
-  if (cached instanceof THREE.MeshStandardMaterial) return cached;
-  const material = new THREE.MeshStandardMaterial({ color, roughness, metalness: 0.02 });
-  materialCache.set(key, material);
-  return material;
-}
-
-function unlit(color: number): THREE.MeshBasicMaterial {
-  const key = `unlit:${color}`;
-  const cached = materialCache.get(key);
-  if (cached instanceof THREE.MeshBasicMaterial) return cached;
-  const material = new THREE.MeshBasicMaterial({ color });
-  materialCache.set(key, material);
-  return material;
-}
-
-function box(
-  width: number,
-  height: number,
-  depth: number,
-  material: THREE.Material,
-  x = 0,
-  y = 0,
-  z = 0,
-): THREE.Mesh {
-  const mesh = new THREE.Mesh(UNIT_BOX, material);
-  mesh.scale.set(width, height, depth);
-  mesh.position.set(x, y, z);
-  return mesh;
-}
 
 // Пропорции чиби в локальных вокселях: рост ~13,3, голова ~1/3 роста.
 const LEG_HEIGHT = 3.2;
@@ -60,167 +23,687 @@ const HEAD_Y = 7.2;
 const HEAD_W = 6.3;
 const HEAD_H = 4.5;
 const HEAD_D = 5.7;
-/** Правая рука поднята вперёд с ключом; ключ компенсирует поворот и остаётся вертикальным. */
-const RIGHT_ARM_REST = -1.2;
 
-function addHeadgear(
-  head: THREE.Group,
-  kind: Headgear,
-  gear: THREE.Material,
-  hair: THREE.Material,
-): void {
-  switch (kind) {
-    case 'helmet': {
-      head.add(box(HEAD_W + 0.6, 1.3, HEAD_D + 0.5, gear, 0, 4.95, 0));
-      head.add(box(2.0, 0.5, HEAD_D + 0.1, gear, 0, 5.85, 0));
-      head.add(box(HEAD_W + 0.8, 0.45, 1.9, gear, 0, 4.4, HEAD_D / 2 + 0.65));
-      break;
-    }
-    case 'headphones': {
-      head.add(box(HEAD_W + 0.5, 0.55, 1.4, gear, 0, 4.95, 0));
-      head.add(box(0.9, 1.9, 1.9, gear, -(HEAD_W / 2 + 0.35), 2.7, 0));
-      head.add(box(0.9, 1.9, 1.9, gear, HEAD_W / 2 + 0.35, 2.7, 0));
-      break;
-    }
-    case 'beret': {
-      const beret = new THREE.Group();
-      beret.position.set(0.4, 4.8, 0);
-      beret.rotation.z = -0.14;
-      beret.add(box(HEAD_W + 0.5, 1.1, HEAD_D + 0.4, gear, 0, 0, 0));
-      beret.add(box(0.55, 0.5, 0.55, gear, 0.8, 0.75, 0));
-      head.add(beret);
-      break;
-    }
-    case 'none': {
-      head.add(box(HEAD_W + 0.1, 1.1, HEAD_D + 0.1, hair, 0, 4.7, 0));
-      break;
-    }
-  }
+/** На сколько мир. единиц опустить корень сидящего персонажа, чтобы бёдра были на сиденье. */
+export const SIT_OFFSET = LEG_HEIGHT * CHARACTER_SCALE - 0.12;
+
+export type ChibiPose =
+  | 'idle'
+  | 'walk'
+  | 'run'
+  | 'climb'
+  | 'sit'
+  | 'sitPanic'
+  | 'point'
+  | 'throw'
+  | 'hammer'
+  | 'pickaxe'
+  | 'device'
+  | 'weld'
+  | 'wrench'
+  | 'paint'
+  | 'cheer'
+  | 'clap'
+  | 'dance'
+  | 'panic'
+  | 'awe'
+  | 'smug';
+
+export interface ChibiRig {
+  /** Корень рига: НЕ добавляется в сцену — матрицы боксов пишутся в батч. */
+  readonly root: THREE.Group;
+  readonly body: THREE.Group;
+  readonly head: THREE.Group;
+  readonly leftArm: THREE.Group;
+  readonly rightArm: THREE.Group;
+  readonly leftLeg: THREE.Group;
+  readonly rightLeg: THREE.Group;
+  /** Основной предмет роли в правой руке (молоток, ключ, письмо, планшет…). */
+  readonly item: THREE.Group | null;
+  /** Кисть/валик для сцены покраски забора (у фронтендеров её заменяет основной предмет). */
+  readonly paintItem: THREE.Group | null;
+  readonly eyeGroups: readonly THREE.Group[];
+  /** Предмет в руке можно спрятать (письмо улетело в BACKLOG). */
+  setItemVisible(visible: boolean): void;
+  /** Режим покраски забора: основной предмет прячется, кисть/валик показываются. */
+  setPaintMode(paint: boolean): void;
 }
 
-export interface ChibiCharacter {
-  /** Корень: тень-«блоб» + модель (масштаб уже применён). Ставится на поверхность пола. */
+export interface CharacterBatch {
   readonly group: THREE.Group;
-  /** Idle-анимация; t — время в секундах. */
-  update(t: number): void;
+  createRig(config: ChibiConfig, item: HandItem, paintItem?: HandItem): ChibiRig;
+  /** Пересчитывает матрицы всех боксов по текущим позам ригов. */
+  update(): void;
   dispose(): void;
 }
 
-export function createChibi(config: ChibiConfig): ChibiCharacter {
-  const root = new THREE.Group();
-  root.name = 'chibi';
+type PartKind = 'pbr' | 'metal' | 'unlit';
+type AddBox = (
+  node: THREE.Object3D,
+  kind: PartKind,
+  color: number,
+  w: number,
+  h: number,
+  d: number,
+  x: number,
+  y: number,
+  z: number,
+  rx?: number,
+  ry?: number,
+  rz?: number,
+) => void;
 
-  const body = new THREE.Group();
-  body.scale.setScalar(CHARACTER_SCALE);
-  root.add(body);
+interface PartDef {
+  readonly rig: ChibiRig;
+  readonly node: THREE.Object3D;
+  readonly local: THREE.Matrix4;
+  /** Группа-переключатель (основной предмет или кисть): при visible = false деталь скрывается. */
+  readonly hiddenGroup: THREE.Group | null;
+}
 
-  const jacket = matte(config.jacket);
-  const pants = matte(config.pants);
-  const shoes = matte(config.shoes);
-  const skin = matte(config.skin, 0.9);
-  const hair = matte(config.hair, 0.95);
-  const ink = unlit(PALETTE.ink);
-  const highlight = unlit(0xffffff);
-  const blush = matte(PALETTE.blush, 0.95);
-  const mouth = matte(0x8a4b3b, 0.9);
+interface Pool {
+  readonly parts: PartDef[];
+  readonly mesh: THREE.InstancedMesh;
+  readonly capacity: number;
+}
 
-  // Ноги: пивот в бедре — пригодится для походки на этапе 3.
-  for (const side of [-1, 1] as const) {
-    const leg = new THREE.Group();
-    leg.position.set(side * 1.3, LEG_HEIGHT, 0);
-    leg.add(box(2.1, LEG_HEIGHT, 2.3, pants, 0, -LEG_HEIGHT / 2, 0));
-    leg.add(box(2.3, 1.0, 2.9, shoes, 0, -LEG_HEIGHT + 0.5, 0.3));
-    body.add(leg);
-  }
+const POOL_CAPACITY: Record<PartKind, number> = {
+  pbr: 768,
+  metal: 256,
+  unlit: 320,
+};
 
-  // Туловище: куртка, пояс, молния.
-  body.add(box(TORSO_W, TORSO_H, TORSO_D, jacket, 0, TORSO_Y + TORSO_H / 2, 0));
-  body.add(box(TORSO_W + 0.15, 0.5, TORSO_D + 0.15, pants, 0, TORSO_Y + 0.25, 0));
-  body.add(box(0.5, TORSO_H - 1.0, 0.25, matte(PALETTE.ink, 0.7), 0, TORSO_Y + TORSO_H / 2, TORSO_D / 2 + 0.05));
+export function createCharacterBatch(): CharacterBatch {
+  const group = new THREE.Group();
+  group.name = 'characters';
 
-  // Руки: пивот в плече.
-  const createArm = (side: -1 | 1): THREE.Group => {
-    const arm = new THREE.Group();
-    arm.position.set(side * SHOULDER_X, SHOULDER_Y, 0);
-    arm.add(box(ARM_W, ARM_H, ARM_W, jacket, 0, -ARM_H / 2, 0));
-    arm.add(box(ARM_W - 0.3, 1.25, ARM_W - 0.3, skin, 0, HAND_Y, 0));
-    body.add(arm);
-    return arm;
+  const materials: Record<PartKind, THREE.Material> = {
+    pbr: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.82, metalness: 0.04 }),
+    metal: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.42, metalness: 0.6 }),
+    unlit: new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false }),
   };
-  const leftArm = createArm(-1);
-  const rightArm = createArm(1);
 
-  // Гаечный ключ в правой руке.
-  let item: THREE.Group | null = null;
-  if (config.item === 'wrench') {
-    const metal = matte(PALETTE.metalLight, 0.45);
-    item = new THREE.Group();
-    item.position.set(0, HAND_Y, 0.55);
-    item.add(box(0.5, 2.3, 0.5, metal, 0, 0.75, 0));
-    item.add(box(1.6, 0.65, 0.55, metal, 0, 2.1, 0));
-    item.add(box(0.45, 0.65, 0.55, metal, -0.58, 2.65, 0));
-    item.add(box(0.45, 0.65, 0.55, metal, 0.58, 2.65, 0));
-    rightArm.add(item);
+  const makePool = (kind: PartKind): Pool => {
+    const mesh = new THREE.InstancedMesh(UNIT_BOX, materials[kind], POOL_CAPACITY[kind]);
+    mesh.name = `characters-${kind}`;
+    mesh.frustumCulled = false;
+    mesh.count = 0;
+    group.add(mesh);
+    return { parts: [], mesh, capacity: POOL_CAPACITY[kind] };
+  };
+
+  const pools: Record<PartKind, Pool> = {
+    pbr: makePool('pbr'),
+    metal: makePool('metal'),
+    unlit: makePool('unlit'),
+  };
+
+  const rigs: ChibiRig[] = [];
+  const color = new THREE.Color();
+  const euler = new THREE.Euler();
+  const quaternion = new THREE.Quaternion();
+  const position = new THREE.Vector3();
+  const scale = new THREE.Vector3();
+
+  const register = (
+    rig: ChibiRig,
+    node: THREE.Object3D,
+    kind: PartKind,
+    hex: number,
+    w: number,
+    h: number,
+    d: number,
+    x: number,
+    y: number,
+    z: number,
+    rx: number,
+    ry: number,
+    rz: number,
+  ): void => {
+    const pool = pools[kind];
+    const index = pool.parts.length;
+    if (index >= pool.capacity) {
+      throw new Error(`Батч персонажей переполнен: ${kind} > ${pool.capacity}`);
+    }
+    position.set(x, y, z);
+    scale.set(w, h, d);
+    euler.set(rx, ry, rz);
+    quaternion.setFromEuler(euler);
+    const local = new THREE.Matrix4().compose(position, quaternion, scale);
+    const hiddenGroup = node === rig.item ? rig.item : node === rig.paintItem ? rig.paintItem : null;
+    pool.parts.push({ rig, node, local, hiddenGroup });
+    color.setHex(hex);
+    pool.mesh.setColorAt(index, color);
+    pool.mesh.count = pool.parts.length;
+  };
+
+  const createRig = (config: ChibiConfig, itemName: HandItem, paintItemName: HandItem = 'none'): ChibiRig => {
+    const root = new THREE.Group();
+    const body = new THREE.Group();
+    body.scale.setScalar(CHARACTER_SCALE);
+    root.add(body);
+
+    const pending: Parameters<AddBox>[] = [];
+    const add: AddBox = (node, kind, hex, w, h, d, x, y, z, rx = 0, ry = 0, rz = 0) => {
+      pending.push([node, kind, hex, w, h, d, x, y, z, rx, ry, rz]);
+    };
+
+    const jacket = config.jacket;
+    const pants = config.pants;
+    const shoes = config.shoes;
+    const skin = config.skin;
+    const hair = config.hair;
+    const accent = config.accent;
+    const ink = PALETTE.ink;
+
+    // Ноги: пивот в бедре.
+    const leftLeg = new THREE.Group();
+    const rightLeg = new THREE.Group();
+    for (const [side, leg] of [
+      [-1, leftLeg],
+      [1, rightLeg],
+    ] as const) {
+      leg.position.set(side * 1.3, LEG_HEIGHT, 0);
+      add(leg, 'pbr', pants, 2.1, LEG_HEIGHT, 2.3, 0, -LEG_HEIGHT / 2, 0);
+      add(leg, 'pbr', shoes, 2.3, 1.0, 2.9, 0, -LEG_HEIGHT + 0.5, 0.3);
+      body.add(leg);
+    }
+
+    // Туловище: куртка, пояс, молния и аксессуары роли.
+    add(body, 'pbr', jacket, TORSO_W, TORSO_H, TORSO_D, 0, TORSO_Y + TORSO_H / 2, 0);
+    add(body, 'pbr', pants, TORSO_W + 0.15, 0.5, TORSO_D + 0.15, 0, TORSO_Y + 0.25, 0);
+    add(body, 'pbr', ink, 0.5, TORSO_H - 1.0, 0.25, 0, TORSO_Y + TORSO_H / 2, TORSO_D / 2 + 0.05);
+    const chestZ = TORSO_D / 2 + 0.07;
+    if (config.tie) {
+      add(body, 'pbr', PALETTE.cream, 2.4, 2.7, 0.14, 0, TORSO_Y + 3.1, chestZ);
+      add(body, 'pbr', accent, 0.8, 0.55, 0.18, 0, TORSO_Y + 4.15, chestZ + 0.06);
+      add(body, 'pbr', accent, 0.7, 1.95, 0.18, 0, TORSO_Y + 2.85, chestZ + 0.06);
+    }
+    if (config.scarf) {
+      add(body, 'pbr', accent, TORSO_W + 0.5, 0.95, TORSO_D + 0.5, 0, TORSO_Y + TORSO_H - 0.3, 0);
+      add(body, 'pbr', accent, 0.95, 1.9, 0.32, 1.7, TORSO_Y + 2.4, TORSO_D / 2 + 0.2);
+    }
+    if (config.vest) {
+      add(body, 'pbr', PALETTE.cream, TORSO_W + 0.18, 0.42, TORSO_D + 0.18, 0, TORSO_Y + 1.25, 0);
+      add(body, 'pbr', PALETTE.cream, TORSO_W + 0.18, 0.42, TORSO_D + 0.18, 0, TORSO_Y + 2.55, 0);
+    }
+    if (config.apron) {
+      add(body, 'pbr', PALETTE.cream, TORSO_W - 0.9, 3.1, 0.2, 0, TORSO_Y + 1.2, chestZ + 0.08);
+      add(body, 'pbr', accent, 1.9, 0.85, 0.14, 0, TORSO_Y + 1.3, chestZ + 0.2);
+    }
+    if (config.bag) {
+      add(body, 'pbr', accent, 0.55, 4.4, 0.18, -1.5, TORSO_Y + 2.0, chestZ + 0.16, 0, 0, 0.52);
+      add(body, 'pbr', accent, 2.1, 1.75, 0.95, -TORSO_W / 2 - 0.15, TORSO_Y + 0.95, 0.25);
+    }
+
+    // Руки: пивот в плече.
+    const leftArm = new THREE.Group();
+    const rightArm = new THREE.Group();
+    for (const [side, arm] of [
+      [-1, leftArm],
+      [1, rightArm],
+    ] as const) {
+      arm.position.set(side * SHOULDER_X, SHOULDER_Y, 0);
+      add(arm, 'pbr', jacket, ARM_W, ARM_H, ARM_W, 0, -ARM_H / 2, 0);
+      add(arm, 'pbr', skin, ARM_W - 0.3, 1.25, ARM_W - 0.3, 0, HAND_Y, 0);
+      body.add(arm);
+    }
+
+    // Предмет в правой руке (рукоять в начале координат, растёт вдоль +Y):
+    // основной предмет роли и отдельно — кисть/валик для сцены покраски забора.
+    const makeItem = (name: HandItem): THREE.Group | null => {
+      if (name === 'none') return null;
+      const holder = new THREE.Group();
+      holder.position.set(0, HAND_Y, 0.55);
+      rightArm.add(holder);
+      buildHandItem(name, holder, add, config);
+      return holder;
+    };
+    const item = makeItem(itemName);
+    const paintItem = makeItem(paintItemName);
+    if (paintItem) paintItem.visible = false;
+
+    // Голова: пивот на шее.
+    const head = new THREE.Group();
+    head.position.set(0, HEAD_Y, 0);
+    body.add(head);
+    add(head, 'pbr', skin, HEAD_W, HEAD_H, HEAD_D, 0, HEAD_H / 2, 0);
+    add(head, 'pbr', hair, HEAD_W + 0.1, 2.3, 0.8, 0, 2.9, -HEAD_D / 2 + 0.35);
+    add(head, 'pbr', hair, HEAD_W - 0.6, 0.55, 0.5, 0, 3.85, HEAD_D / 2 - 0.15);
+
+    const faceZ = HEAD_D / 2 + 0.05;
+    const eyeGroups: THREE.Group[] = [];
+    for (const side of [-1, 1] as const) {
+      const eye = new THREE.Group();
+      eye.position.set(side * 1.45, 2.45, 0);
+      add(eye, 'unlit', ink, 0.85, 1.15, 0.3, 0, 0, faceZ);
+      add(eye, 'unlit', 0xffffff, 0.3, 0.38, 0.12, -0.2, 0.3, faceZ + 0.17);
+      head.add(eye);
+      eyeGroups.push(eye);
+      add(head, 'pbr', PALETTE.blush, 0.8, 0.42, 0.16, side * 2.3, 1.6, faceZ + 0.02);
+    }
+    add(head, 'pbr', 0x8a4b3b, 1.0, 0.3, 0.18, 0, 1.35, faceZ + 0.02);
+
+    addHeadgear(head, add, config.headgear, config.headgearColor, hair);
+
+    const rig: ChibiRig = {
+      root,
+      body,
+      head,
+      leftArm,
+      rightArm,
+      leftLeg,
+      rightLeg,
+      item,
+      paintItem,
+      eyeGroups,
+      setItemVisible(visible: boolean): void {
+        if (item) item.visible = visible;
+      },
+      setPaintMode(paint: boolean): void {
+        if (paintItem) {
+          paintItem.visible = paint;
+          if (item) item.visible = !paint;
+        } else if (item) {
+          item.visible = true;
+        }
+      },
+    };
+
+    for (const args of pending) {
+      const [node, kind, hex, w, h, d, x, y, z, rx = 0, ry = 0, rz = 0] = args;
+      register(rig, node, kind, hex, w, h, d, x, y, z, rx, ry, rz);
+    }
+    rigs.push(rig);
+    return rig;
+  };
+
+  const updated = new THREE.Matrix4();
+  const hidden = new THREE.Matrix4().makeScale(0, 0, 0);
+
+  const update = (): void => {
+    for (const rig of rigs) rig.root.updateMatrixWorld(true);
+    for (const kind of ['pbr', 'metal', 'unlit'] as const) {
+      const pool = pools[kind];
+      const { mesh, parts } = pool;
+      for (let i = 0; i < parts.length; i += 1) {
+        const part = parts[i];
+        if (!part) continue;
+        if (part.hiddenGroup && !part.hiddenGroup.visible) {
+          mesh.setMatrixAt(i, hidden);
+        } else {
+          updated.multiplyMatrices(part.node.matrixWorld, part.local);
+          mesh.setMatrixAt(i, updated);
+        }
+      }
+      mesh.count = parts.length;
+      mesh.instanceMatrix.needsUpdate = true;
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    }
+  };
+
+  return {
+    group,
+    createRig,
+    update,
+    dispose(): void {
+      for (const pool of Object.values(pools)) {
+        pool.mesh.removeFromParent();
+        pool.mesh.dispose();
+        pool.parts.length = 0;
+      }
+      rigs.length = 0;
+      for (const material of Object.values(materials)) material.dispose();
+      group.removeFromParent();
+    },
+  };
+}
+
+/** Боксы предмета в правой руке (рукоять в начале координат, растёт вдоль +Y). */
+function buildHandItem(itemName: HandItem, holder: THREE.Group, add: AddBox, config: ChibiConfig): void {
+  const wood = PALETTE.wood;
+  const dark = PALETTE.metalDark;
+  const light = PALETTE.metalLight;
+  const accent = config.accent;
+  switch (itemName) {
+    case 'wrench':
+      add(holder, 'metal', light, 0.5, 2.3, 0.5, 0, 0.75, 0);
+      add(holder, 'metal', light, 1.6, 0.65, 0.55, 0, 2.1, 0);
+      add(holder, 'metal', light, 0.45, 0.65, 0.55, -0.58, 2.65, 0);
+      add(holder, 'metal', light, 0.45, 0.65, 0.55, 0.58, 2.65, 0);
+      break;
+    case 'hammer':
+      add(holder, 'pbr', wood, 0.5, 2.4, 0.5, 0, 0.9, 0);
+      add(holder, 'metal', light, 1.9, 0.85, 0.9, 0, 2.25, 0);
+      break;
+    case 'pickaxe':
+      add(holder, 'pbr', wood, 0.5, 2.6, 0.5, 0, 1.0, 0);
+      add(holder, 'metal', light, 2.4, 0.55, 0.55, 0, 2.35, 0);
+      add(holder, 'metal', light, 0.55, 0.95, 0.55, -1.28, 2.05, 0, 0, 0, -0.5);
+      add(holder, 'metal', light, 0.55, 0.95, 0.55, 1.28, 2.05, 0, 0, 0, 0.5);
+      break;
+    case 'letter':
+      add(holder, 'pbr', PALETTE.cream, 1.5, 1.9, 0.16, 0, 1.1, 0.1);
+      add(holder, 'pbr', PALETTE.red, 0.45, 0.45, 0.2, 0, 1.0, 0.2);
+      break;
+    case 'tablet':
+      add(holder, 'metal', PALETTE.metalDeep, 2.0, 2.5, 0.3, 0, 1.25, 0.1);
+      add(holder, 'unlit', PALETTE.cyan, 1.6, 2.0, 0.12, 0, 1.3, 0.28);
+      break;
+    case 'torch':
+      add(holder, 'metal', dark, 0.6, 1.6, 0.6, 0, 0.5, 0);
+      add(holder, 'metal', light, 0.8, 0.6, 0.8, 0, 1.5, 0);
+      add(holder, 'unlit', PALETTE.cyan, 0.45, 0.7, 0.45, 0, 2.1, 0);
+      break;
+    case 'device':
+      add(holder, 'metal', dark, 1.7, 1.2, 1.1, 0, 0.6, 0);
+      add(holder, 'unlit', PALETTE.red, 0.35, 0.35, 0.16, -0.45, 0.95, 0.58);
+      add(holder, 'unlit', PALETTE.cyan, 0.35, 0.35, 0.16, 0.35, 0.95, 0.58);
+      break;
+    case 'brush':
+      add(holder, 'pbr', wood, 0.45, 2.0, 0.45, 0, 0.8, 0);
+      add(holder, 'metal', light, 0.9, 0.45, 0.7, 0, 1.9, 0);
+      add(holder, 'pbr', accent, 1.0, 1.1, 0.8, 0, 2.65, 0);
+      break;
+    case 'roller':
+      add(holder, 'pbr', wood, 0.45, 1.9, 0.45, 0, 0.75, 0);
+      add(holder, 'metal', light, 0.35, 0.35, 1.3, 0, 1.72, 0.4);
+      add(holder, 'pbr', accent, 2.1, 0.8, 0.8, 0, 1.95, 1.05);
+      break;
+    case 'none':
+      break;
+  }
+}
+
+function addHeadgear(
+  head: THREE.Group,
+  add: AddBox,
+  kind: Headgear,
+  gear: number,
+  hair: number,
+): void {
+  switch (kind) {
+    case 'helmet':
+      add(head, 'pbr', gear, HEAD_W + 0.6, 1.3, HEAD_D + 0.5, 0, 4.95, 0);
+      add(head, 'pbr', gear, 2.0, 0.5, HEAD_D + 0.1, 0, 5.85, 0);
+      add(head, 'pbr', gear, HEAD_W + 0.8, 0.45, 1.9, 0, 4.4, HEAD_D / 2 + 0.65);
+      break;
+    case 'headphones':
+      add(head, 'pbr', gear, HEAD_W + 0.5, 0.55, 1.4, 0, 4.95, 0);
+      add(head, 'pbr', gear, 0.9, 1.9, 1.9, -(HEAD_W / 2 + 0.35), 2.7, 0);
+      add(head, 'pbr', gear, 0.9, 1.9, 1.9, HEAD_W / 2 + 0.35, 2.7, 0);
+      break;
+    case 'beret':
+      add(head, 'pbr', gear, HEAD_W + 0.5, 1.1, HEAD_D + 0.4, 0.4, 4.95, 0, 0, 0, -0.14);
+      add(head, 'pbr', gear, 0.55, 0.5, 0.55, 1.2, 5.75, 0);
+      break;
+    case 'none':
+      add(head, 'pbr', hair, HEAD_W + 0.1, 1.1, HEAD_D + 0.1, 0, 4.7, 0);
+      break;
+  }
+}
+
+/** Сбрасывает конечности рига в нейтральную позу перед наложением анимации. */
+function resetPose(rig: ChibiRig): void {
+  rig.body.position.set(0, 0, 0);
+  rig.body.rotation.set(0, 0, 0);
+  rig.head.rotation.set(0, 0, 0);
+  rig.leftArm.rotation.set(0, 0, 0.08);
+  rig.rightArm.rotation.set(0, 0, -0.1);
+  rig.leftLeg.rotation.set(0, 0, 0);
+  rig.rightLeg.rotation.set(0, 0, 0);
+  if (rig.item) rig.item.rotation.set(0, 0, 0);
+  if (rig.paintItem) rig.paintItem.rotation.set(0, 0, 0);
+}
+
+/** Наклон предмета в руке по оси X (основной предмет и кисть/валик вместе). */
+function tiltItem(rig: ChibiRig, angle: number): void {
+  if (rig.item) rig.item.rotation.x = angle;
+  if (rig.paintItem) rig.paintItem.rotation.x = angle;
+}
+
+/** Инструмент/предмет остаётся вертикальным, пока рука двигается. */
+function uprightItem(rig: ChibiRig): void {
+  tiltItem(rig, -rig.rightArm.rotation.x);
+}
+
+function easeInOut(t: number): number {
+  const c = Math.min(1, Math.max(0, t));
+  return c * c * (3 - 2 * c);
+}
+
+/**
+ * Накладывает позу на риг. t — секунды с момента входа в состояние (уже с учётом
+ * темпа: производство ускоряется множителем, сцены идут в реальном времени).
+ */
+export function applyPose(rig: ChibiRig, pose: ChibiPose, t: number): void {
+  resetPose(rig);
+  const { body, head, leftArm, rightArm, leftLeg, rightLeg } = rig;
+
+  switch (pose) {
+    case 'idle': {
+      body.position.y = Math.sin(t * 2.1) * 0.04;
+      head.rotation.y = Math.sin(t * 0.7) * 0.18;
+      head.rotation.x = Math.sin(t * 1.4) * 0.04;
+      leftArm.rotation.x = Math.sin(t * 1.1) * 0.08;
+      rightArm.rotation.x = Math.sin(t * 1.3) * 0.08;
+      break;
+    }
+    case 'walk': {
+      const w = t * 9;
+      const s = Math.sin(w);
+      leftLeg.rotation.x = s * 0.62;
+      rightLeg.rotation.x = -s * 0.62;
+      leftArm.rotation.x = -s * 0.55;
+      rightArm.rotation.x = s * 0.55;
+      body.position.y = Math.abs(Math.sin(w)) * 0.06;
+      body.rotation.x = 0.05;
+      head.rotation.y = Math.sin(w * 0.5) * 0.06;
+      break;
+    }
+    case 'run': {
+      const w = t * 14;
+      const s = Math.sin(w);
+      leftLeg.rotation.x = s * 0.9;
+      rightLeg.rotation.x = -s * 0.9;
+      leftArm.rotation.x = -s * 0.85 - 0.25;
+      rightArm.rotation.x = s * 0.85 - 0.25;
+      body.position.y = Math.abs(Math.sin(w)) * 0.11;
+      body.rotation.x = 0.2;
+      head.rotation.x = -0.12;
+      break;
+    }
+    case 'climb': {
+      const w = t * 10;
+      const s = Math.sin(w);
+      leftArm.rotation.x = -2.2 + s * 0.4;
+      rightArm.rotation.x = -2.2 - s * 0.4;
+      leftLeg.rotation.x = -0.45 + s * 0.35;
+      rightLeg.rotation.x = -0.45 - s * 0.35;
+      break;
+    }
+    case 'sit': {
+      leftLeg.rotation.x = -1.45;
+      rightLeg.rotation.x = -1.45;
+      leftArm.rotation.x = -0.85 + Math.sin(t * 1.9) * 0.1;
+      rightArm.rotation.x = -1.2 + Math.sin(t * 2.6) * 0.32 + Math.sin(t * 5.2) * 0.1;
+      rightArm.rotation.z = -0.25 + Math.sin(t * 2.1) * 0.25;
+      head.rotation.y = Math.sin(t * 1.3) * 0.35;
+      head.rotation.x = Math.sin(t * 2.2) * 0.05;
+      uprightItem(rig);
+      break;
+    }
+    case 'sitPanic': {
+      leftLeg.rotation.x = -1.45;
+      rightLeg.rotation.x = -1.45;
+      leftArm.rotation.x = -2.5 + Math.sin(t * 14) * 0.15;
+      leftArm.rotation.z = 0.55;
+      rightArm.rotation.x = -2.5 - Math.sin(t * 14) * 0.15;
+      rightArm.rotation.z = -0.55;
+      head.rotation.y = Math.sin(t * 16) * 0.2;
+      uprightItem(rig);
+      break;
+    }
+    case 'point': {
+      body.position.y = Math.sin(t * 2.2) * 0.03;
+      rightArm.rotation.x = -1.5 + Math.sin(t * 3) * 0.08;
+      rightArm.rotation.z = 0.18;
+      leftArm.rotation.x = 0.25;
+      leftArm.rotation.z = -0.45;
+      head.rotation.y = Math.sin(t * 1.7) * 0.4;
+      uprightItem(rig);
+      break;
+    }
+    case 'throw': {
+      const p = (t * 1.8) % 1;
+      if (p < 0.45) {
+        const k = easeInOut(p / 0.45);
+        rightArm.rotation.x = -0.6 - k * 1.9;
+        body.rotation.x = -0.06 * k;
+      } else {
+        const k = (p - 0.45) / 0.55;
+        rightArm.rotation.x = -2.5 + easeInOut(k) * 2.4;
+        body.rotation.x = 0.08 + Math.sin(k * Math.PI) * 0.16;
+      }
+      rightArm.rotation.z = -0.05;
+      leftArm.rotation.x = -0.55;
+      head.rotation.x = 0.05;
+      uprightItem(rig);
+      break;
+    }
+    case 'hammer':
+    case 'pickaxe': {
+      const p = (t / 0.6) % 1;
+      let angle: number;
+      if (p < 0.55) angle = -1.1 - easeInOut(p / 0.55) * 1.65;
+      else if (p < 0.88) angle = -2.75 + easeInOut((p - 0.55) / 0.33) * 2.4;
+      else angle = -0.35 - ((p - 0.88) / 0.12) * 0.75;
+      const impact = p > 0.84 && p < 0.96 ? Math.sin(((p - 0.84) / 0.12) * Math.PI) : 0;
+      rightArm.rotation.x = angle;
+      rightArm.rotation.z = -0.08;
+      leftArm.rotation.x = -0.55;
+      leftArm.rotation.z = -0.28;
+      body.rotation.x = 0.06 + impact * 0.14;
+      head.rotation.x = 0.1;
+      tiltItem(rig, pose === 'pickaxe' ? 1.15 - angle : -angle - 0.1);
+      break;
+    }
+    case 'device': {
+      body.position.y = -0.26 + Math.sin(t * 19) * 0.02;
+      body.rotation.x = 0.22;
+      leftArm.rotation.x = -1.2 + Math.sin(t * 18) * 0.04;
+      leftArm.rotation.z = 0.16;
+      rightArm.rotation.x = -1.2 + Math.sin(t * 19 + 1) * 0.04;
+      rightArm.rotation.z = -0.16;
+      head.rotation.x = 0.2;
+      uprightItem(rig);
+      break;
+    }
+    case 'weld': {
+      body.position.y = -0.22 + Math.sin(t * 20) * 0.015;
+      body.rotation.x = 0.3;
+      rightArm.rotation.x = -1.25 + Math.sin(t * 17) * 0.07;
+      rightArm.rotation.z = -0.2;
+      leftArm.rotation.x = -1.15;
+      leftArm.rotation.z = 0.25;
+      head.rotation.x = 0.15;
+      tiltItem(rig, 1.15 - rightArm.rotation.x);
+      break;
+    }
+    case 'wrench': {
+      body.position.y = -0.1;
+      body.rotation.x = 0.18;
+      rightArm.rotation.x = -1.3 + Math.sin(t * 6) * 0.25;
+      rightArm.rotation.z = -0.15 + Math.sin(t * 6 + 1) * 0.2;
+      leftArm.rotation.x = -1.0;
+      head.rotation.x = 0.12;
+      tiltItem(rig, -rightArm.rotation.x + Math.sin(t * 6) * 0.1);
+      break;
+    }
+    case 'paint': {
+      const stroke = Math.sin(t * 7.5);
+      body.rotation.z = Math.sin(t * 3.75) * 0.04;
+      rightArm.rotation.x = -1.55 + stroke * 0.5;
+      rightArm.rotation.z = -0.2 + Math.sin(t * 3.75) * 0.2;
+      leftArm.rotation.x = -0.3 + stroke * 0.1;
+      head.rotation.x = -0.05;
+      tiltItem(rig, -rightArm.rotation.x + stroke * 0.1);
+      break;
+    }
+    case 'cheer': {
+      body.position.y = Math.abs(Math.sin(t * 3.2)) * 0.08;
+      body.rotation.z = Math.sin(t * 1.2) * 0.05;
+      // Рука поднята вверх и отведена в сторону, чтобы тост было видно спереди.
+      rightArm.rotation.x = -2.45 + Math.sin(t * 3.2) * 0.12;
+      rightArm.rotation.z = 0.62;
+      leftArm.rotation.x = -0.2 + Math.sin(t * 2.5) * 0.05;
+      leftArm.rotation.z = 0.2;
+      head.rotation.y = Math.sin(t * 1.1) * 0.25;
+      head.rotation.x = -0.05;
+      uprightItem(rig);
+      break;
+    }
+    case 'clap': {
+      body.position.y = Math.abs(Math.sin(t * 5.2)) * 0.5;
+      body.rotation.z = Math.sin(t * 5.2) * 0.05;
+      const clap = Math.sin(t * 13);
+      rightArm.rotation.x = -2.45 + Math.sin(t * 10.4) * 0.12;
+      rightArm.rotation.z = -0.3 + clap * 0.18;
+      leftArm.rotation.x = -2.45 - Math.sin(t * 10.4) * 0.12;
+      leftArm.rotation.z = 0.3 - clap * 0.18;
+      head.rotation.x = -0.15;
+      uprightItem(rig);
+      break;
+    }
+    case 'dance': {
+      const beat = t * 5.4;
+      const s = Math.sin(beat);
+      body.position.y = Math.abs(s) * 0.3;
+      body.rotation.z = Math.sin(t * 2.7) * 0.16;
+      body.rotation.y = Math.sin(t * 2.7) * 0.15;
+      rightArm.rotation.x = -2.3 + s * 0.5;
+      rightArm.rotation.z = 0.35;
+      leftArm.rotation.x = -2.3 - s * 0.5;
+      leftArm.rotation.z = -0.35;
+      head.rotation.z = Math.sin(t * 2.7) * 0.1;
+      leftLeg.rotation.x = s * 0.25;
+      rightLeg.rotation.x = -s * 0.25;
+      uprightItem(rig);
+      break;
+    }
+    case 'panic': {
+      body.position.y = -0.28 + Math.sin(t * 26) * 0.03;
+      body.rotation.x = -0.06;
+      leftArm.rotation.x = -2.55 + Math.sin(t * 22) * 0.12;
+      leftArm.rotation.z = 0.55;
+      rightArm.rotation.x = -2.55 - Math.sin(t * 22) * 0.12;
+      rightArm.rotation.z = -0.55;
+      head.rotation.y = Math.sin(t * 20) * 0.18;
+      uprightItem(rig);
+      break;
+    }
+    case 'awe': {
+      body.position.y = Math.sin(t * 1.8) * 0.03;
+      body.rotation.x = 0.05;
+      leftArm.rotation.x = 0.08;
+      rightArm.rotation.x = 0.08;
+      head.rotation.x = -0.24;
+      uprightItem(rig);
+      break;
+    }
+    case 'smug': {
+      body.position.y = Math.sin(t * 2) * 0.03;
+      leftArm.rotation.z = -0.5;
+      leftArm.rotation.x = 0.25;
+      rightArm.rotation.x = -2.55 + Math.sin(t * 2) * 0.04;
+      rightArm.rotation.z = 0.25;
+      head.rotation.x = 0.08 + Math.max(0, Math.sin(t * 4.5)) * 0.22;
+      tiltItem(rig, -rightArm.rotation.x - 0.4);
+      break;
+    }
   }
 
-  // Голова: пивот на шее.
-  const head = new THREE.Group();
-  head.position.set(0, HEAD_Y, 0);
-  body.add(head);
-
-  head.add(box(HEAD_W, HEAD_H, HEAD_D, skin, 0, HEAD_H / 2, 0));
-  head.add(box(HEAD_W + 0.1, 2.3, 0.8, hair, 0, 2.9, -HEAD_D / 2 + 0.35));
-  head.add(box(HEAD_W - 0.6, 0.55, 0.5, hair, 0, 3.85, HEAD_D / 2 - 0.15));
-
-  const faceZ = HEAD_D / 2 + 0.05;
-  const eyeGroups: THREE.Group[] = [];
-  for (const side of [-1, 1] as const) {
-    const eye = new THREE.Group();
-    eye.position.set(side * 1.45, 2.45, 0);
-    eye.add(box(0.85, 1.15, 0.3, ink, 0, 0, faceZ));
-    eye.add(box(0.3, 0.38, 0.12, highlight, -0.2, 0.3, faceZ + 0.17));
-    head.add(eye);
-    eyeGroups.push(eye);
-
-    head.add(box(0.8, 0.42, 0.16, blush, side * 2.3, 1.6, faceZ + 0.02));
-  }
-  head.add(box(1.0, 0.3, 0.18, mouth, 0, 1.35, faceZ + 0.02));
-
-  addHeadgear(head, config.headgear, matte(config.headgearColor, 0.55), hair);
-
-  // Поза: левая рука свободна, правая поднята с ключом.
-  leftArm.rotation.z = 0.08;
-  rightArm.rotation.z = -0.16;
-  rightArm.rotation.x = RIGHT_ARM_REST;
-  if (item) item.rotation.x = -RIGHT_ARM_REST;
-
-  const shadow: BlobShadow = createBlobShadow(1.45);
-  shadow.mesh.position.y = 0.015;
-  root.add(shadow.mesh);
-
-  function update(t: number): void {
-    // Дыхание: лёгкое покачивание тела.
-    body.position.y = Math.sin(t * 2.1) * 0.16;
-
-    // Голова: неспешный поворот и кивок.
-    head.rotation.y = Math.sin(t * 0.7) * 0.16;
-    head.rotation.x = Math.sin(t * 1.4) * 0.035;
-
-    // Руки: левая покачивается в такт, правая «дышит» ключом.
-    leftArm.rotation.x = Math.sin(t * 1.1) * 0.09;
-    const rightAngle = RIGHT_ARM_REST + Math.sin(t * 1.3) * 0.07;
-    rightArm.rotation.x = rightAngle;
-    if (item) item.rotation.x = -rightAngle;
-
-    // Моргание примерно раз в 3,6 с.
-    const blink = t % 3.6 < 0.13 ? 0.12 : 1;
-    for (const eye of eyeGroups) eye.scale.y = blink;
-  }
-
-  function dispose(): void {
-    root.removeFromParent();
-    shadow.dispose();
-  }
-
-  return { group: root, update, dispose };
+  // Моргание примерно раз в 3,6 с (в панике глаза широко открыты).
+  const blink = pose !== 'panic' && pose !== 'sitPanic' && t % 3.6 < 0.13 ? 0.12 : 1;
+  for (const eye of rig.eyeGroups) eye.scale.y = blink;
 }

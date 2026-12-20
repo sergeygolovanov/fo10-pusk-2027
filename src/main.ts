@@ -1,17 +1,15 @@
 /**
- * Точка входа: собирает сцену, состояние, UI и крутит requestAnimationFrame-цикл (init.md §12).
- * Этапы 1–2: диорама целиком и воксельная ракета «UR» с показом по прогрессу.
- * Один чиби-разработчик пока стоит на снегу как эталон масштаба (этап 3 заменит его 16 персонажами).
+ * Точка входа: собирает сцену, состояние, команду, UI и крутит requestAnimationFrame-цикл (init.md §12).
+ * Этапы 1–3: диорама, воксельная ракета «UR» с показом по прогрессу и 16 персонажей команды.
  */
 import './styles.css';
 import { createAudio } from './audio';
-import { createChibi } from './characters';
-import { STYLE_HERO } from './data';
 import { createSnow } from './effects';
 import { createDiorama } from './props';
 import { createRocket } from './rocket';
 import { createScene } from './scene';
-import { GameStore } from './state';
+import { GameStore, type CycleMode, type GameState } from './state';
+import { createTeam } from './team';
 import { createUi } from './ui';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#scene');
@@ -31,22 +29,45 @@ view.scene.add(diorama.group);
 const rocket = createRocket();
 view.scene.add(rocket.group);
 
-// TODO(этап 4): предпросмотр прогресса ракеты в dev-режиме — ?progress=67 (в прод-сборку не попадает).
-const previewProgress = ((): number | null => {
-  if (!import.meta.env.DEV) return null;
-  const raw = new URLSearchParams(window.location.search).get('progress');
-  if (raw === null) return null;
-  const value = Number(raw);
-  return Number.isFinite(value) ? Math.min(100, Math.max(0, value)) : null;
-})();
-
-const hero = createChibi(STYLE_HERO);
-hero.group.position.set(-7.1, 0, 3.9);
-hero.group.rotation.y = 0.45;
-view.scene.add(hero.group);
+const team = createTeam();
+view.scene.add(team.group);
 
 const snow = createSnow();
 view.scene.add(snow.points);
+
+// TODO(этап 4): предпросмотр прогресса и фазы в dev-режиме — ?progress=67&mode=CELEBRATE (в прод-сборку не попадает).
+const params = import.meta.env.DEV ? new URLSearchParams(window.location.search) : null;
+const MODES: readonly CycleMode[] = [
+  'MAKING',
+  'CELEBRATE',
+  'FENCE',
+  'BREAK',
+  'REPAIR',
+  'READY',
+  'LAUNCH',
+  'RESET',
+];
+const previewProgress = ((): number | null => {
+  const raw = params?.get('progress');
+  if (raw === null || raw === undefined) return null;
+  const value = Number(raw);
+  return Number.isFinite(value) ? Math.min(100, Math.max(0, value)) : null;
+})();
+const previewMode = ((): CycleMode | null => {
+  const raw = params?.get('mode');
+  return raw && (MODES as readonly string[]).includes(raw) ? (raw as CycleMode) : null;
+})();
+
+/** Состояние для рендера: в dev-режиме поверх него можно наложить предпросмотр. */
+function frameState(): Readonly<GameState> {
+  const base = store.state;
+  if (previewProgress === null && previewMode === null) return base;
+  return {
+    ...base,
+    mode: previewMode ?? base.mode,
+    progress: previewProgress ?? base.progress,
+  };
+}
 
 let last = performance.now();
 let elapsed = 0;
@@ -57,9 +78,9 @@ function frame(now: number): void {
   elapsed += dt;
 
   store.update(dt);
-  if (previewProgress === null) rocket.update(store.state);
-  else rocket.update({ ...store.state, progress: previewProgress });
-  hero.update(elapsed);
+  const state = frameState();
+  rocket.update(state);
+  team.update(dt, state);
   snow.update(dt, elapsed);
   view.render();
 

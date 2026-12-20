@@ -115,6 +115,24 @@ export const TEXTS = {
   hint: 'Крути мышкой · Нажимай кнопки на пульте',
 } as const;
 
+/** Надписи на объектах диорамы (init.md §5, §10). Только здесь — в логике строк нет. */
+export const DIORAMA_TEXTS = {
+  poScreenTitle: 'БОЛЬШИЕ БОССЫ',
+  poScreenSub: 'созвон идёт',
+  backlog: 'BACKLOG',
+  entrance: 'FO10 →',
+  web2: 'web2',
+  poster: 'Спринт 1 из 1',
+  calendar: '31.12',
+  burnDown: 'BURN-DOWN',
+  pp20: 'PP20',
+  tariff: 'tariff',
+  marketplace: 'marketplace',
+  fenceBrand: 'FO10 · 2027',
+  fenceGain: '+15%',
+  fenceDone: '100%',
+} as const;
+
 export type Headgear = 'helmet' | 'headphones' | 'beret' | 'none';
 export type HandItem = 'wrench' | 'none';
 
@@ -148,17 +166,17 @@ export const CHARACTER_SCALE = 0.26;
 /** Снегопад: объём вокруг сцены (init.md §13: ~2000 частиц). */
 export const SNOW = {
   count: 2000,
-  width: 26,
-  depth: 26,
-  height: 17,
-  size: 0.15,
+  width: 46,
+  depth: 44,
+  height: 26,
+  size: 0.21,
   opacity: 0.9,
   color: 0xdbe6ff,
 } as const;
 
 /** Bloom (UnrealBloomPass): лёгкое свечение гирлянды, искр и салюта (init.md §3). */
 export const BLOOM = {
-  strength: 0.3,
-  radius: 0.35,
+  strength: 0.28,
+  radius: 0.32,
   threshold: 0.9,
 } as const;

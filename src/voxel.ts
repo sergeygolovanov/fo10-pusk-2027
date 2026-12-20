@@ -25,7 +25,7 @@ const UNIT_BOX = new THREE.BoxGeometry(1, 1, 1);
  * но без пересвета в белый. Каждый цвет масштабируется до этой яркости с сохранением оттенка,
  * поэтому красные, зелёные и синие лампочки светятся одинаково заметно.
  */
-const GLOW_LUMA = 1.1;
+const GLOW_LUMA = 1.0;
 
 const solidMaterial = new THREE.MeshStandardMaterial({
   color: 0xffffff,

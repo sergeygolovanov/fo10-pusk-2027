@@ -1,13 +1,14 @@
 /**
  * Точка входа: собирает сцену, состояние, UI и крутит requestAnimationFrame-цикл (init.md §12).
- * Этап 0: витрина стайлгайда — подиум, гирлянда, один чиби-персонаж, снегопад и bloom.
+ * Этап 1: диорама целиком — подиум, ёлка, забор, офис PO, свалка, реквизит, небо.
+ * Один чиби-разработчик пока стоит на снегу как эталон масштаба (этап 3 заменит его 16 персонажами).
  */
 import './styles.css';
 import { createAudio } from './audio';
 import { createChibi } from './characters';
 import { STYLE_HERO } from './data';
 import { createSnow } from './effects';
-import { createShowcase } from './props';
+import { createDiorama } from './props';
 import { createScene } from './scene';
 import { GameStore } from './state';
 import { createUi } from './ui';
@@ -23,12 +24,12 @@ const store = new GameStore();
 const audio = createAudio();
 createUi(overlay, audio);
 
-// Стайлгайд (этап 0). На этапе 1 витрину заменит полная диорама из init.md §5.
-const showcase = createShowcase();
-view.scene.add(showcase.group);
+const diorama = createDiorama();
+view.scene.add(diorama.group);
 
 const hero = createChibi(STYLE_HERO);
-hero.group.position.set(0, 0, 0.3);
+hero.group.position.set(-7.1, 0, 3.9);
+hero.group.rotation.y = 0.45;
 view.scene.add(hero.group);
 
 const snow = createSnow();

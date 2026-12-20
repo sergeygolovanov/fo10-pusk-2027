@@ -20,9 +20,9 @@ export interface SceneView {
   dispose(): void;
 }
 
-// Домашняя камера этапа 0 — кадрирует витрину стайлгайда. На этапе 1 кадр расширится до всей диорамы.
-const HOME_POSITION = new THREE.Vector3(8.8, 6.0, 12.2);
-const HOME_TARGET = new THREE.Vector3(0, 2.0, -0.2);
+// Домашняя камера: кадрирует всю диораму 32×32 (вид «кукольный домик» с фронта-справа).
+const HOME_POSITION = new THREE.Vector3(27, 21, 37);
+const HOME_TARGET = new THREE.Vector3(0, 2.8, -1.0);
 
 export function createScene(canvas: HTMLCanvasElement): SceneView {
   const width = window.innerWidth;
@@ -41,30 +41,30 @@ export function createScene(canvas: HTMLCanvasElement): SceneView {
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(PALETTE.night);
-  scene.fog = new THREE.Fog(PALETTE.night, 24, 70);
+  scene.fog = new THREE.Fog(PALETTE.night, 48, 120);
 
-  const camera = new THREE.PerspectiveCamera(42, width / height, 0.1, 200);
+  const camera = new THREE.PerspectiveCamera(42, width / height, 0.1, 220);
   camera.position.copy(HOME_POSITION);
 
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.target.copy(HOME_TARGET);
   controls.enableDamping = true;
   controls.dampingFactor = 0.08;
-  controls.minDistance = 6;
-  controls.maxDistance = 30;
-  controls.maxPolarAngle = Math.PI * 0.48; // нельзя уйти под пол
+  controls.minDistance = 8;
+  controls.maxDistance = 85;
+  controls.maxPolarAngle = Math.PI * 0.47; // нельзя уйти под пол
   controls.update();
 
   // Свет: холодное небо + тёплое солнце + холодный заполняющий с противоположной стороны.
-  const hemi = new THREE.HemisphereLight(0xa9c4ff, 0x1a2035, 0.8);
+  const hemi = new THREE.HemisphereLight(0xa9c4ff, 0x1a2035, 0.85);
   scene.add(hemi);
 
-  const sun = new THREE.DirectionalLight(PALETTE.warm, 2.2);
-  sun.position.set(10, 20, 14);
+  const sun = new THREE.DirectionalLight(PALETTE.warm, 2.4);
+  sun.position.set(18, 30, 22);
   scene.add(sun);
 
-  const fill = new THREE.DirectionalLight(0x7fa8ff, 0.7);
-  fill.position.set(-12, 8, -10);
+  const fill = new THREE.DirectionalLight(0x7fa8ff, 0.75);
+  fill.position.set(-18, 12, -14);
   scene.add(fill);
 
   // Постобработка: лёгкий bloom на светящихся вокселях (гирлянда, искры, салют).

@@ -99,6 +99,8 @@ const OBSTACLES: readonly Obstacle[] = [
   { kind: 'rect', minX: -5.52, maxX: -2.08, minZ: 10.68, maxZ: 14.12 },
   // Свалка запчастей.
   { kind: 'rect', minX: -17.9, maxX: -11.5, minZ: 2.1, maxZ: 7.5 },
+  // Ракета «marketplace» в левом ближнем углу.
+  { kind: 'circle', x: LAYOUT.marketplace.x, z: LAYOUT.marketplace.z, r: 2.0 },
   // Бочки у площадки.
   { kind: 'rect', minX: -2.3, maxX: 0.86, minZ: 2.5, maxZ: 5.42 },
 ];

@@ -16,7 +16,7 @@ export function createUi(root: HTMLElement, audio: AudioEngine): void {
     </div>
     <footer class="hud hud--keys" aria-label="Горячие клавиши">
       <span><kbd>1</kbd> Сброс</span>
-      <span><kbd>2</kbd> Ускорить</span>
+      <span><kbd>2</kbd> Ускориться</span>
       <span><kbd>3</kbd> Сломать</span>
       <span><kbd>0</kbd> Камера</span>
     </footer>

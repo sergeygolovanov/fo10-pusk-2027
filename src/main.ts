@@ -1,6 +1,7 @@
 /**
  * Точка входа: собирает сцену, состояние, табло, пульт, команду, UI и крутит requestAnimationFrame-цикл (init.md §12).
- * Этапы 1–5: диорама, воксельная ракета «UR», 16 персонажей команды, цикл и LED-табло процесса, пульт на бортике.
+ * Этапы 1–7: диорама, воксельная ракета «UR», 16 персонажей команды, цикл и LED-табло,
+ * пульт на бортике, поломка/починка и сюжетные сцены (праздник у ёлки и покраска забора).
  */
 import './styles.css';
 import { createAudio } from './audio';
@@ -11,6 +12,7 @@ import { createDiorama } from './props';
 import { createPult } from './pult';
 import { createRocket } from './rocket';
 import { createScene } from './scene';
+import { createStoryScenes } from './scenes';
 import { GameStore, type CycleMode, type GameState } from './state';
 import { createTeam } from './team';
 import { createUi } from './ui';
@@ -54,10 +56,15 @@ view.scene.add(pult.group);
 const breakdown = createBreakdown();
 view.scene.add(breakdown.group);
 
+// Сюжетные сцены: праздник у ёлки (вспышка, хлопушки, тост) и волна покраски забора.
+const scenes = createStoryScenes({ fence: diorama.fence, tree: diorama.tree, members: team.members });
+view.scene.add(scenes.group);
+
 const snow = createSnow();
 view.scene.add(snow.points);
 
-// Dev-предпросмотр (в прод-сборку не попадает): ?progress=67&mode=CELEBRATE&speed=2.
+// Dev-предпросмотр (в прод-сборку не попадает): ?progress=67&mode=CELEBRATE&speed=2&t=5.5
+// (t — зафиксированное время сцены в секундах для проверки таймингов сюжетных сцен).
 const params = import.meta.env.DEV ? new URLSearchParams(window.location.search) : null;
 const MODES: readonly CycleMode[] = [
   'MAKING',
@@ -85,32 +92,49 @@ const previewSpeed = ((): number | null => {
   const value = Number(raw);
   return value === 2 || value === 4 ? value : null;
 })();
+const previewTimeFixed = ((): number | null => {
+  const raw = params?.get('t');
+  if (raw === null || raw === undefined) return null;
+  const value = Number(raw);
+  return Number.isFinite(value) && value >= 0 ? value : null;
+})();
+
+let last = performance.now();
+let elapsed = 0;
+/** Для предпросмотра фазы: секунды с момента запуска сцены (modeTime считается с нуля). */
+let previewModeTime = previewTimeFixed ?? 0;
 
 /** Состояние для рендера: в dev-режиме поверх него можно наложить предпросмотр. */
 function frameState(): Readonly<GameState> {
   const base = store.state;
-  if (previewProgress === null && previewMode === null && previewSpeed === null) return base;
+  if (
+    previewProgress === null &&
+    previewMode === null &&
+    previewSpeed === null &&
+    previewTimeFixed === null
+  ) {
+    return base;
+  }
   return {
     ...base,
     mode: previewMode ?? base.mode,
     progress: previewProgress ?? base.progress,
     speedMultiplier: previewSpeed ?? base.speedMultiplier,
+    modeTime: previewMode !== null || previewTimeFixed !== null ? previewModeTime : base.modeTime,
   };
 }
-
-let last = performance.now();
-let elapsed = 0;
 
 function frame(now: number): void {
   const dt = Math.min((now - last) / 1000, 0.1);
   last = now;
   elapsed += dt;
+  if (previewTimeFixed === null) previewModeTime += dt;
 
   store.update(dt);
   const state = frameState();
-  diorama.fence.setPainted(state.fencePainted);
   rocket.update(state);
   team.update(dt, state);
+  scenes.update(dt, state, elapsed);
   board.update(state, elapsed);
   pult.update(dt, state);
   breakdown.update(dt, state);

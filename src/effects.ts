@@ -3,7 +3,7 @@
  * init.md §3, §12, §13. Частицы и спичбаблы добавляются на этапах 6–8.
  */
 import * as THREE from 'three';
-import { SNOW } from './data';
+import { SCENES, SNOW } from './data';
 
 export interface Snow {
   readonly points: THREE.Points;
@@ -170,6 +170,8 @@ export interface VoxelParticleOptions {
   readonly vz?: number;
   /** Стартовый размер кубика в мир. единицах. */
   readonly size: number;
+  /** Вытянутость по вертикали (мишура — длинные полоски); по умолчанию 1. */
+  readonly sizeY?: number;
   readonly color: number;
   readonly life: number;
   /** Ускорение свободного падения (мир. ед./с²); 0 — невесомость (дым). */
@@ -232,6 +234,7 @@ export function createVoxelParticlePool(
     vy: number;
     vz: number;
     size: number;
+    sizeY: number;
     age: number;
     life: number;
     gravity: number;
@@ -257,6 +260,7 @@ export function createVoxelParticlePool(
     vy: 0,
     vz: 0,
     size: 0.1,
+    sizeY: 1,
     age: 0,
     life: 1,
     gravity: 0,
@@ -304,6 +308,7 @@ export function createVoxelParticlePool(
     slot.vy = options.vy ?? 0;
     slot.vz = options.vz ?? 0;
     slot.size = options.size;
+    slot.sizeY = options.sizeY ?? 1;
     slot.age = 0;
     slot.life = options.life;
     slot.gravity = options.gravity ?? 0;
@@ -373,7 +378,7 @@ export function createVoxelParticlePool(
       position.set(slot.x, slot.y, slot.z);
       euler.set(slot.rx, slot.ry, slot.rz);
       quaternion.setFromEuler(euler);
-      scale.set(size, size, size);
+      scale.set(size, size * slot.sizeY, size);
       matrix.compose(position, quaternion, scale);
       mesh.setMatrixAt(i, matrix);
       anyActive = true;
@@ -457,6 +462,154 @@ export function createBlobShadowBatch(count: number, radius = 1.45, opacity = 0.
       mesh.dispose();
       texture.dispose();
       geometry.dispose();
+      material.dispose();
+    },
+  };
+}
+
+export interface SpeechBubble {
+  readonly sprite: THREE.Sprite;
+  /** Показать облачко с текстом (CanvasTexture перерисовывается только при смене текста). */
+  show(text: string): void;
+  hide(): void;
+  setPosition(x: number, y: number, z: number): void;
+  update(dt: number): void;
+  dispose(): void;
+}
+
+const BUBBLE_CANVAS_W = 512;
+const BUBBLE_CANVAS_H = 224;
+const BUBBLE_FONT = 'system-ui, "Segoe UI", Arial, sans-serif';
+
+function wrapBubbleLines(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): string[] {
+  const words = text.split(/\s+/).filter((word) => word.length > 0);
+  const lines: string[] = [];
+  let current = '';
+  for (const word of words) {
+    const candidate = current ? `${current} ${word}` : word;
+    if (!current || ctx.measureText(candidate).width <= maxWidth) {
+      current = candidate;
+    } else {
+      lines.push(current);
+      current = word;
+    }
+  }
+  if (current) lines.push(current);
+  return lines;
+}
+
+/** Рисует облачко-спичбабл с хвостиком и переносом текста (init.md §9.4–9.5). */
+function drawSpeechBubble(ctx: CanvasRenderingContext2D, text: string): void {
+  const w = BUBBLE_CANVAS_W;
+  const h = BUBBLE_CANVAS_H;
+  ctx.clearRect(0, 0, w, h);
+
+  // Хвостик снизу по центру (сначала, затем облачко перекроет его верх).
+  ctx.beginPath();
+  ctx.moveTo(226, 162);
+  ctx.lineTo(256, 212);
+  ctx.lineTo(286, 162);
+  ctx.closePath();
+  ctx.fillStyle = '#fff7e6';
+  ctx.fill();
+  ctx.lineWidth = 8;
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = '#2c3448';
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.roundRect(12, 8, w - 24, 162, 28);
+  ctx.fillStyle = '#fff7e6';
+  ctx.fill();
+  ctx.stroke();
+  // Стык хвостика с облачком прячем.
+  ctx.fillStyle = '#fff7e6';
+  ctx.fillRect(232, 156, 48, 16);
+
+  if (!text) return;
+
+  let fontSize = 38;
+  let lines: string[] = [];
+  for (const candidate of [38, 34, 30, 27]) {
+    fontSize = candidate;
+    ctx.font = `800 ${fontSize}px ${BUBBLE_FONT}`;
+    lines = wrapBubbleLines(ctx, text, w - 88);
+    if (lines.length <= 3) break;
+  }
+  ctx.fillStyle = '#1c2233';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const lineHeight = fontSize * 1.18;
+  const totalHeight = lineHeight * lines.length;
+  const startY = 8 + 81 - totalHeight / 2 + lineHeight / 2;
+  lines.forEach((line, index) => {
+    ctx.fillText(line, w / 2, startY + index * lineHeight);
+  });
+}
+
+/** Спичбабл-спрайт над персонажем: появляется с лёгким «пружинным» масштабом. */
+export function createSpeechBubble(): SpeechBubble {
+  const canvas = document.createElement('canvas');
+  canvas.width = BUBBLE_CANVAS_W;
+  canvas.height = BUBBLE_CANVAS_H;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('Canvas 2D context недоступен для спичбабла');
+  drawSpeechBubble(ctx, '');
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 4;
+  const material = new THREE.SpriteMaterial({
+    map: texture,
+    transparent: true,
+    depthTest: false,
+    depthWrite: false,
+    toneMapped: false,
+  });
+  const sprite = new THREE.Sprite(material);
+  sprite.name = 'speech-bubble';
+  sprite.renderOrder = 30;
+  sprite.center.set(0.5, 0.02);
+  sprite.scale.set(SCENES.bubble.width, SCENES.bubble.height, 1);
+  sprite.visible = false;
+
+  let currentText = '';
+  let pop = 1;
+
+  const show = (text: string): void => {
+    if (text !== currentText) {
+      currentText = text;
+      drawSpeechBubble(ctx, text);
+      texture.needsUpdate = true;
+    }
+    if (!sprite.visible) {
+      pop = 0;
+      sprite.visible = true;
+    }
+  };
+
+  const update = (dt: number): void => {
+    if (!sprite.visible || pop >= 1) return;
+    pop = Math.min(1, pop + dt / SCENES.bubble.popSeconds);
+    const c = pop;
+    const ease = 1 - (1 - c) ** 3;
+    const scale = 0.62 + 0.38 * ease + 0.07 * Math.sin(c * Math.PI);
+    sprite.scale.set(SCENES.bubble.width * scale, SCENES.bubble.height * scale, 1);
+  };
+
+  return {
+    sprite,
+    show,
+    hide(): void {
+      sprite.visible = false;
+    },
+    setPosition(x: number, y: number, z: number): void {
+      sprite.position.set(x, y, z);
+    },
+    update,
+    dispose(): void {
+      sprite.removeFromParent();
+      texture.dispose();
       material.dispose();
     },
   };

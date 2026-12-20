@@ -21,7 +21,10 @@ const FONT = 'system-ui, "Segoe UI", Arial, sans-serif';
 
 export interface FenceHandle {
   readonly group: THREE.Group;
+  /** true — яркая покрашенная картина, false — серый черновик. */
   setPainted(painted: boolean): void;
+  /** Волна покраски слева направо: progress 0..1 (во время сцены FENCE). */
+  setPaintWave(progress: number, time: number): void;
   isPainted(): boolean;
 }
 
@@ -177,8 +180,27 @@ export function buildFence(kit: Kit): FenceHandle {
   const postsMesh = kit.voxels(posts, POST_SIZE, 0, 0, LAYOUT.fenceZ + 0.17);
   fenceGroup.add(postsMesh);
 
+  // Оба состояния полотна рисуем заранее в offscreen-канвасы: так волна покраски
+  // проявляет яркую картину поверх серого черновика без перерисовки текста каждый кадр.
+  const draftCanvas = document.createElement('canvas');
+  draftCanvas.width = TEX_W;
+  draftCanvas.height = TEX_H;
+  const draftCtx = draftCanvas.getContext('2d');
+  if (!draftCtx) throw new Error('Canvas 2D context недоступен');
+  drawFence(draftCtx, TEX_W, TEX_H, false);
+
+  const paintedCanvas = document.createElement('canvas');
+  paintedCanvas.width = TEX_W;
+  paintedCanvas.height = TEX_H;
+  const paintedCtx = paintedCanvas.getContext('2d');
+  if (!paintedCtx) throw new Error('Canvas 2D context недоступен');
+  drawFence(paintedCtx, TEX_W, TEX_H, true);
+
   // Полотно забора: одна плоскость с CanvasTexture.
-  const fenceTexture = createCanvasTexture(TEX_W, TEX_H, (ctx, w, h) => drawFence(ctx, w, h, false));
+  const fenceTexture = createCanvasTexture(TEX_W, TEX_H, (ctx, w, h) => {
+    ctx.clearRect(0, 0, w, h);
+    ctx.drawImage(draftCanvas, 0, 0);
+  });
   const geometry = new THREE.PlaneGeometry(FENCE_WIDTH, FENCE_HEIGHT);
   const material = new THREE.MeshBasicMaterial({ map: fenceTexture, toneMapped: false });
   const plane = new THREE.Mesh(geometry, material);
@@ -194,18 +216,77 @@ export function buildFence(kit: Kit): FenceHandle {
     fenceTexture.dispose();
   });
 
+  const canvas = fenceTexture.image as HTMLCanvasElement;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('Canvas 2D context недоступен');
+
   let painted = false;
+  let mode: 'draft' | 'painted' | 'wave' = 'draft';
+  let lastWaveProgress = -1;
+  let lastWaveTime = -1e9;
+  const waveWidth = 220;
+  const column = 24;
+
+  const drawFull = (full: boolean): void => {
+    ctx.clearRect(0, 0, TEX_W, TEX_H);
+    ctx.globalAlpha = 1;
+    ctx.drawImage(full ? paintedCanvas : draftCanvas, 0, 0);
+    fenceTexture.needsUpdate = true;
+  };
+
+  const drawWave = (progress: number, time: number): void => {
+    ctx.clearRect(0, 0, TEX_W, TEX_H);
+    ctx.globalAlpha = 1;
+    ctx.drawImage(draftCanvas, 0, 0);
+    const front = progress * (TEX_W + waveWidth);
+    for (let x = 0; x < TEX_W; x += column) {
+      const width = Math.min(column, TEX_W - x);
+      const local = Math.min(1, Math.max(0, (front - x) / waveWidth));
+      if (local <= 0) continue;
+      const smooth = local * local * (3 - 2 * local);
+      ctx.globalAlpha = smooth;
+      ctx.drawImage(paintedCanvas, x, 0, width, TEX_H, x, 0, width, TEX_H);
+    }
+    ctx.globalAlpha = 1;
+    // Светящийся фронт волны.
+    if (front > 0 && front < TEX_W + waveWidth) {
+      const fx = Math.min(TEX_W, Math.max(0, front));
+      ctx.fillStyle = 'rgba(255,246,210,1)';
+      ctx.globalAlpha = 0.32 + 0.4 * Math.abs(Math.sin(time * 16));
+      ctx.fillRect(Math.max(0, fx - 10), 0, 20, TEX_H);
+      ctx.globalAlpha = 1;
+    }
+    fenceTexture.needsUpdate = true;
+  };
 
   return {
     group: fenceGroup,
     setPainted(next: boolean): void {
-      if (painted === next) return;
+      if (painted === next && mode !== 'wave') return;
       painted = next;
-      const canvas = fenceTexture.image as HTMLCanvasElement;
-      const ctx = canvas.getContext('2d');
-      if (!ctx) throw new Error('Canvas 2D context недоступен');
-      drawFence(ctx, TEX_W, TEX_H, painted);
-      fenceTexture.needsUpdate = true;
+      mode = next ? 'painted' : 'draft';
+      lastWaveProgress = -1;
+      lastWaveTime = -1e9;
+      drawFull(next);
+    },
+    setPaintWave(progress: number, time: number): void {
+      const p = Math.min(1, Math.max(0, progress));
+      if (p >= 1) {
+        if (mode !== 'painted' || !painted) {
+          painted = true;
+          mode = 'painted';
+          drawFull(true);
+        }
+        return;
+      }
+      painted = false;
+      mode = 'wave';
+      const moved = Math.abs(p - lastWaveProgress) >= 0.002;
+      const blink = time - lastWaveTime >= 0.07;
+      if (!moved && !blink) return;
+      lastWaveProgress = p;
+      lastWaveTime = time;
+      drawWave(p, time);
     },
     isPainted(): boolean {
       return painted;

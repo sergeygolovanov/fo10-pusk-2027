@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { BOARD, PALETTE, TIMINGS } from './data';
 import { LAYOUT } from './diorama/layout';
 import { createCanvasTexture } from './labels';
+import { celebrateQuoteAt, fenceCaptionAt } from './scenes';
 import { createInitialState, type CycleMode, type GameState } from './state';
 
 export interface BoardView {
@@ -172,7 +173,8 @@ function drawStages(ctx: CanvasRenderingContext2D, state: Readonly<GameState>, t
 }
 
 /** Крупная строка-статус для сцен и финала (когда этапов процесса нет). */
-function drawNote(ctx: CanvasRenderingContext2D, mode: CycleMode, time: number): void {
+function drawNote(ctx: CanvasRenderingContext2D, state: Readonly<GameState>, time: number): void {
+  const mode = state.mode;
   const view = BOARD.modes[mode];
   const c = BOARD.colors;
   ctx.save();
@@ -189,6 +191,9 @@ function drawNote(ctx: CanvasRenderingContext2D, mode: CycleMode, time: number):
           : 0.8 + 0.2 * Math.sin(time * 5)
         : 1;
   ctx.fillText(view.note, BOARD.textureWidth / 2, 262);
+
+  // В празднике и покраске забора строка дублирует тост PO и реплики lead (init.md §9.4–9.5).
+  const quote = mode === 'CELEBRATE' ? celebrateQuoteAt(state.modeTime) : null;
   const subtitle =
     mode === 'RESET'
       ? 'Все на стартовые точки'
@@ -197,11 +202,11 @@ function drawNote(ctx: CanvasRenderingContext2D, mode: CycleMode, time: number):
         : mode === 'READY'
           ? 'Все замерли и смотрят на ракету'
           : mode === 'CELEBRATE'
-            ? 'Все к ёлке — PO толкает тост'
+            ? (quote ?? 'Все к ёлке — PO толкает тост')
             : mode === 'FENCE'
-              ? 'Lead скомандовала: «Красим забор!»'
+              ? fenceCaptionAt(state.modeTime)
               : 'Искры, дым, сирена — тестеры довольны';
-  ctx.fillStyle = c.dim;
+  ctx.fillStyle = quote ? '#ffe9c2' : c.dim;
   ctx.font = `600 26px ${BOARD.font}`;
   ctx.fillText(subtitle, BOARD.textureWidth / 2, 312);
   ctx.restore();
@@ -303,7 +308,7 @@ function drawBoard(
   if (state.mode === 'MAKING' || state.mode === 'REPAIR') {
     drawStages(ctx, state, time);
   } else {
-    drawNote(ctx, state.mode, time);
+    drawNote(ctx, state, time);
   }
 
   // Разделитель и счётчики.

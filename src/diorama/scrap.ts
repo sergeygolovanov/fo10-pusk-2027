@@ -1,6 +1,7 @@
 /**
- * B. Свалка запчастей (init.md §5, §10): обломки «PP20», корпус «tariff»,
- * дымящаяся ракета «marketplace», куча металлолома и светящиеся угли.
+ * B. Свалка запчастей (init.md §5, §10, §14): три «провалившихся» продукта в новом обличье —
+ * «PP20» как странное устройство-монстр с глазами и зубами, корпус «tariff» как маленький
+ * луноход, а ракета «marketplace» — отдельная маленькая ракета в левом ближнем углу.
  */
 import { DIORAMA_TEXTS, PALETTE } from '../data';
 import { createCanvasTexture, drawLabel, type LabelStyle } from '../labels';
@@ -9,6 +10,7 @@ import type { Kit } from './kit';
 import { LAYOUT } from './layout';
 
 const SCRAP_SIZE = 0.4;
+const ROCKET_SIZE = 0.2;
 const SCRAP_COLORS: readonly number[] = [
   PALETTE.metal,
   PALETTE.metalDark,
@@ -20,84 +22,168 @@ const SCRAP_COLORS: readonly number[] = [
 const LABEL_TEXTURE_W = 256;
 const LABEL_TEXTURE_H = 96;
 
+/** Общая табличка-ярлык свалкИ (спрайт всегда лицом к камере). */
+function addScrapLabel(
+  kit: Kit,
+  text: string,
+  border: string,
+  width: number,
+  worldX: number,
+  worldY: number,
+  worldZ: number,
+): void {
+  const style: LabelStyle = {
+    width: LABEL_TEXTURE_W,
+    height: LABEL_TEXTURE_H,
+    background: '#16223a',
+    color: '#f6ead2',
+    border,
+    fontSize: 46,
+  };
+  const texture = createCanvasTexture(LABEL_TEXTURE_W, LABEL_TEXTURE_H, (ctx, w, h) =>
+    drawLabel(ctx, w, h, text, style),
+  );
+  kit.labelSprite(texture, width, width * (LABEL_TEXTURE_H / LABEL_TEXTURE_W), worldX, worldY, worldZ);
+}
+
 export function buildScrap(kit: Kit): void {
   const { x, z } = LAYOUT.scrap;
   const voxels: Voxel[] = [];
   // Локальные координаты сетки: мировые = origin + grid * SCRAP_SIZE.
-  const push = (gx: number, gy: number, gz: number, color: number, glow = false): void => {
-    voxels.push({ x: gx, y: gy + 0.5, z: gz, color, glow });
+  const push = (gx: number, gy: number, gz: number, color: number, glow = false, scale?: number): void => {
+    voxels.push({ x: gx, y: gy + 0.5, z: gz, color, glow, scale });
   };
 
-  // «PP20»: обломок ракеты, лежит на боку вдоль X.
-  for (let gx = -5; gx <= 1; gx += 1) {
-    for (let gy = 0; gy <= 2; gy += 1) {
-      for (let gz = -3; gz <= -1; gz += 1) {
-        // Рваный край слева и пробоина сверху.
-        if (gx === -5 && (gy + gz + 10) % 2 === 0) continue;
-        if (gx === -4 && gy === 2 && gz === -3) continue;
-        let color: number = PALETTE.metal;
-        if (gx === -5 || gx === 0) color = PALETTE.metalDark;
-        if (gx === 1) color = PALETTE.metalLight;
-        if (gx === -2) color = PALETTE.red;
+  // --- «PP20»: странное устройство, похожее на монстра ---
+  // Пузатый клёпаный корпус с прорехами (эллипсоидная оболочка).
+  const cx = -4.2;
+  const cy = 1.7;
+  const cz = -1.2;
+  const rx = 3.2;
+  const ry = 2.1;
+  const rz = 2.5;
+  const inside = (gx: number, gy: number, gz: number): number => {
+    const nx = (gx - cx) / rx;
+    const ny = (gy + 0.5 - cy) / ry;
+    const nz = (gz - cz) / rz;
+    return nx * nx + ny * ny + nz * nz;
+  };
+  for (let gx = -8; gx <= 0; gx += 1) {
+    for (let gy = 0; gy <= 4; gy += 1) {
+      for (let gz = -4; gz <= 1; gz += 1) {
+        const d = inside(gx, gy, gz);
+        if (d > 1) continue;
+        // Только оболочка: внутренность пустая.
+        const shell =
+          inside(gx + 1, gy, gz) > 1 ||
+          inside(gx - 1, gy, gz) > 1 ||
+          inside(gx, gy + 1, gz) > 1 ||
+          inside(gx, gy - 1, gz) > 1 ||
+          inside(gx, gy, gz + 1) > 1 ||
+          inside(gx, gy, gz - 1) > 1;
+        if (!shell) continue;
+        // Рваные дыры и ржавые заплаты.
+        if ((gx * 7 + gy * 13 + gz * 5 + 40) % 19 === 0) continue;
+        let color: number = (gx * 3 + gy * 5 + gz * 7 + 60) % 5 === 0 ? PALETTE.metalDark : PALETTE.metal;
+        if ((gx + gz + gy * 2 + 30) % 11 === 0) color = PALETTE.redDark;
+        if (gz === -4 && gy < 2) color = PALETTE.ink;
         push(gx, gy, gz, color);
       }
     }
   }
-  // Нос обломка «PP20».
-  for (let gy = 0; gy <= 2; gy += 1) {
-    for (let gz = -3; gz <= -1; gz += 1) push(2, gy, gz, PALETTE.redDark);
+  // Лапы-подставки.
+  for (const lx of [-6, -5, -3, -2]) {
+    push(lx, 0, -2, PALETTE.metalDeep);
+    push(lx, 0, -1, PALETTE.ink);
   }
-  for (let gy = 0; gy <= 2; gy += 1) push(3, gy, -2, PALETTE.red);
-  push(4, 1, -2, PALETTE.cream);
-
-  // Корпус «tariff»: пустой контейнер с пробоиной сверху и в боку.
-  for (let gx = 1; gx <= 6; gx += 1) {
-    for (let gy = 0; gy <= 3; gy += 1) {
-      for (let gz = 1; gz <= 5; gz += 1) {
-        const surface = gy === 0 || gy === 3 || gx === 1 || gx === 6 || gz === 1 || gz === 5;
-        if (!surface) continue;
-        if (gy === 3 && gx >= 3 && gx <= 5 && gz >= 2 && gz <= 4) continue;
-        if (gx === 6 && gy >= 1 && gy <= 2 && gz >= 2 && gz <= 4) continue;
-        if (gy === 3 && gx === 2 && gz === 5) continue;
-        const color: number = gy === 0 ? PALETTE.metalDark : (gx + gy) % 3 === 0 ? PALETTE.blueDark : PALETTE.blue;
-        push(gx, gy, gz, color);
-      }
-    }
-  }
-
-  // Ракета «marketplace»: маленькая, с трещиной и светящимся иллюминатором.
-  const cx = -6;
-  const cz = 4;
-  for (let gy = 0; gy <= 4; gy += 1) {
-    for (let dx = -1; dx <= 1; dx += 1) {
-      for (let dz = -1; dz <= 1; dz += 1) {
-        if (Math.abs(dx) === 1 && Math.abs(dz) === 1) continue; // скругляем углы
-        if (gy === 3 && dx === 0 && dz === 1) {
-          push(cx, gy, cz + dz, PALETTE.cyan, true);
-          continue;
-        }
-        const color: number =
-          gy === 0 ? PALETTE.metalDark : gy % 2 === 1 ? PALETTE.cream : PALETTE.metalLight;
-        push(cx + dx, gy, cz + dz, color);
-      }
-    }
-  }
-  for (const [dx, dz] of [
-    [0, 0],
-    [1, 0],
-    [-1, 0],
-    [0, 1],
-    [0, -1],
+  // Глаза: тёмные глазницы и светящиеся зрачки разного размера (один глазик крупнее).
+  for (const [ex, ey] of [
+    [-5.8, 2.6],
+    [-2.8, 2.8],
   ] as const) {
-    push(cx + dx, 5, cz + dz, PALETTE.orange);
+    push(ex, ey, 1.15, PALETTE.ink, false, 1.7);
   }
-  push(cx, 6, cz, PALETTE.red);
-  // Тлеющие угли у подножия «marketplace».
-  push(-4, 0, 4, PALETTE.orange, true);
-  push(-4, 0, 3, PALETTE.gold, true);
-  push(-3, 0, 4, PALETTE.warm, true);
+  push(-5.7, 2.6, 1.5, PALETTE.cyan, true, 1.05);
+  push(-2.7, 2.8, 1.5, PALETTE.cyan, true, 1.45);
+  push(-2.55, 2.95, 1.72, PALETTE.warm, true, 0.35);
+  // Пасть с зубами: тёмная щель и неровные клыки сверху и снизу.
+  for (let gx = -6; gx <= -2; gx += 1) push(gx, 1, 1.2, PALETTE.ink, false, 0.85);
+  for (const [tx, ty] of [
+    [-5.8, 1.45],
+    [-4.3, 1.3],
+    [-2.9, 1.5],
+  ] as const) {
+    push(tx, ty, 1.75, PALETTE.cream, false, 0.72);
+    push(tx + 0.7, ty - 0.35, 1.72, PALETTE.snow, false, 0.62);
+  }
+  // Рога и антенна с красным глазком.
+  push(-6.4, 4.2, -1.2, PALETTE.metalDark, false, 0.9);
+  push(-7.1, 5.0, -1.2, PALETTE.redDark, false, 0.8);
+  push(-7.6, 5.8, -1.2, PALETTE.red, false, 0.6);
+  push(-2.2, 4.2, -1.2, PALETTE.metalDark, false, 0.9);
+  push(-1.5, 5.0, -1.2, PALETTE.redDark, false, 0.8);
+  push(-1.0, 5.8, -1.2, PALETTE.red, false, 0.6);
+  push(-4.4, 4.6, -1.3, PALETTE.metal, false, 0.5);
+  push(-4.4, 5.3, -1.3, PALETTE.metal, false, 0.45);
+  push(-4.4, 5.9, -1.3, PALETTE.gold, true, 0.7);
+  // Клешня справа: лапа с двумя «пальцами».
+  push(0.2, 1.6, -1.0, PALETTE.metalDark, false, 1.1);
+  push(1.0, 1.9, -1.0, PALETTE.metal, false, 0.8);
+  push(1.6, 2.4, -1.0, PALETTE.metalLight, false, 0.55);
+  push(1.6, 1.4, -1.0, PALETTE.metalLight, false, 0.55);
+  // Искрящие провода на снегу.
+  push(0.4, 0.2, 0.4, PALETTE.ink, false, 0.6);
+  push(1.0, 0.2, 0.9, PALETTE.ink, false, 0.6);
+  push(1.6, 0.25, 0.5, PALETTE.gold, true, 0.45);
 
-  // Куча металлолома перед свалкой.
+  // --- «tariff»: маленький луноход ---
+  // Корпус-шасси и верхняя палуба.
+  for (let gx = 1; gx <= 7; gx += 1) {
+    for (let gz = 2; gz <= 4; gz += 1) {
+      push(gx, 2, gz, gx === 7 ? PALETTE.metalLight : PALETTE.blue);
+    }
+  }
+  for (let gx = 2; gx <= 5; gx += 1) {
+    for (let gz = 2; gz <= 4; gz += 1) {
+      push(gx, 3, gz, (gx + gz) % 2 === 0 ? PALETTE.metalLight : PALETTE.blueDark);
+    }
+  }
+  // Колёса: три оси, по два колеса на ось.
+  for (const ax of [1, 3, 5]) {
+    for (const wz of [1, 5]) {
+      for (let dx = 0; dx <= 1; dx += 1) {
+        for (let wy = 0; wy <= 1; wy += 1) {
+          push(ax + dx, wy, wz, (dx + wy) % 2 === 0 ? PALETTE.ink : PALETTE.metalDark);
+        }
+      }
+      push(ax, 1, wz, PALETTE.metalLight, false, 0.5);
+      push(ax + 1, 0, wz, PALETTE.metalDeep, false, 0.5);
+    }
+  }
+  // Солнечная панель на палубе.
+  for (let gx = 2; gx <= 5; gx += 1) {
+    for (let gz = 2; gz <= 4; gz += 1) {
+      if ((gx + gz) % 2 === 0) push(gx + 0.1, 3.55, gz + 0.1, PALETTE.blueDark, false, 0.75);
+    }
+  }
+  // Мачта с камерой и тарелкой-антенной.
+  push(5.4, 4, 2.6, PALETTE.metalDark);
+  push(5.4, 5, 2.6, PALETTE.metalDark);
+  push(4.6, 5.6, 2.7, PALETTE.metalLight, false, 0.9);
+  push(5.4, 5.6, 2.5, PALETTE.metalLight, false, 0.9);
+  push(4.6, 5.6, 3.2, PALETTE.cyan, true, 0.55);
+  push(2.4, 4, 3.0, PALETTE.metalLight);
+  push(2.4, 4.8, 3.0, PALETTE.gold, false, 1.5);
+  push(1.7, 5.2, 3.0, PALETTE.metalLight, false, 0.6);
+  push(3.1, 5.2, 3.0, PALETTE.metalLight, false, 0.6);
+  // Фары-прожекторы впереди.
+  push(7.4, 2.6, 2.4, PALETTE.warm, true, 0.6);
+  push(7.4, 2.6, 3.8, PALETTE.warm, true, 0.6);
+  // Маленький флажок на корме.
+  push(1.2, 4, 3, PALETTE.metalDark, false, 0.5);
+  push(1.2, 4.7, 3, PALETTE.red, false, 0.6);
+
+  // --- Куча металлолома и тлеющие угли ---
   for (let gx = -3; gx <= 0; gx += 1) {
     for (let gz = 5; gz <= 7; gz += 1) {
       const height = (gx * 5 + gz * 3 + 60) % 3;
@@ -107,25 +193,105 @@ export function buildScrap(kit: Kit): void {
       }
     }
   }
+  push(-4, 0, 6, PALETTE.orange, true, 0.55);
+  push(-3.4, 0, 6.6, PALETTE.gold, true, 0.4);
 
   kit.voxels(voxels, SCRAP_SIZE, x, 0, z);
 
-  const label = (text: string, border: string, width: number, worldX: number, worldY: number, worldZ: number): void => {
-    const style: LabelStyle = {
-      width: LABEL_TEXTURE_W,
-      height: LABEL_TEXTURE_H,
-      background: '#16223a',
-      color: '#f6ead2',
-      border,
-      fontSize: 46,
-    };
-    const texture = createCanvasTexture(LABEL_TEXTURE_W, LABEL_TEXTURE_H, (ctx, w, h) =>
-      drawLabel(ctx, w, h, text, style),
-    );
-    kit.labelSprite(texture, width, width * (LABEL_TEXTURE_H / LABEL_TEXTURE_W), worldX, worldY, worldZ);
+  addScrapLabel(kit, DIORAMA_TEXTS.pp20, '#f0b13a', 1.8, x - 1.7, 2.9, z - 0.7);
+  addScrapLabel(kit, DIORAMA_TEXTS.tariff, '#5cc8ff', 2.0, x + 1.0, 3.0, z + 0.6);
+}
+
+/** B2. «marketplace»: маленькая ракета чуть другой формы в левом ближнем углу. */
+export function buildMarketplace(kit: Kit): void {
+  const { x, z } = LAYOUT.marketplace;
+  const voxels: Voxel[] = [];
+  const push = (gx: number, gy: number, gz: number, color: number, glow = false, scale?: number): void => {
+    voxels.push({ x: gx, y: gy + 0.5, z: gz, color, glow, scale });
   };
 
-  label(DIORAMA_TEXTS.pp20, '#f0b13a', 1.7, x - 0.6, 2.3, z - 0.8);
-  label(DIORAMA_TEXTS.tariff, '#5cc8ff', 2.0, x + 1.4, 2.9, z + 1.2);
-  label(DIORAMA_TEXTS.marketplace, '#f08a3c', 2.6, x - 2.4, 3.7, z + 1.6);
+  // Корпус: пузатая короткая ракета с выступающими боками.
+  const hullRadius = (gy: number): number => {
+    if (gy <= 3) return 4.3 - (gy - 2) * 0.15;
+    if (gy <= 8) return 3.6;
+    if (gy <= 10) return 3.9;
+    if (gy <= 12) return 3.4;
+    if (gy === 13) return 2.8;
+    if (gy === 14) return 2.2;
+    if (gy === 15) return 1.6;
+    if (gy === 16) return 1.0;
+    return 0.5;
+  };
+  for (let gy = 2; gy <= 17; gy += 1) {
+    const radius = hullRadius(gy);
+    const limit = Math.ceil(radius) + 1;
+    const inside = (dx: number, dz: number): boolean => dx * dx + dz * dz <= radius * radius + 0.35;
+    for (let dx = -limit; dx <= limit; dx += 1) {
+      for (let dz = -limit; dz <= limit; dz += 1) {
+        if (!inside(dx, dz)) continue;
+        const shell = !inside(dx + 1, dz) || !inside(dx - 1, dz) || !inside(dx, dz + 1) || !inside(dx, dz - 1);
+        if (!shell && gy !== 17) continue;
+        // Пара выбитых вокселей на боку — ракета видавшая виды.
+        if (gy >= 5 && gy <= 7 && dx === 3 && dz === 1) continue;
+        let color: number = PALETTE.cream;
+        if (gy <= 3) color = (dx + dz + 40) % 2 === 0 ? PALETTE.metalDark : PALETTE.ink;
+        else if (gy === 4) color = PALETTE.red;
+        else if (gy >= 8 && gy <= 9) color = PALETTE.blue;
+        else if (gy === 10) color = PALETTE.cyan;
+        else if (gy === 13) color = PALETTE.red;
+        else if (gy === 16) color = PALETTE.gold;
+        else if (gy === 17) color = PALETTE.redDark;
+        else if ((dx * 3 + dz * 5 + gy * 7) % 13 === 0) color = PALETTE.warm;
+        push(dx, gy, dz, color);
+      }
+    }
+  }
+  // Четыре ступенчатых плавника по диагоналям (не как у «UR»).
+  for (const [sx, sz] of [
+    [1, 1],
+    [1, -1],
+    [-1, 1],
+    [-1, -1],
+  ] as const) {
+    for (let gy = 0; gy <= 6; gy += 1) {
+      const reach = gy <= 1 ? 7 : gy <= 3 ? 6 : gy <= 4 ? 4 : gy <= 5 ? 3 : 2;
+      for (let k = 3; k <= reach; k += 1) {
+        push(sx * k, gy, sz * k, k === reach ? PALETTE.redDark : PALETTE.red);
+      }
+    }
+  }
+  // Два маленьких боковых ускорителя.
+  for (const side of [-1, 1] as const) {
+    for (let gy = 2; gy <= 9; gy += 1) {
+      const radius = gy <= 8 ? 1.35 : 0.7;
+      for (let dx = -2; dx <= 2; dx += 1) {
+        for (let dz = -2; dz <= 2; dz += 1) {
+          if (dx * dx + dz * dz > radius * radius + 0.3) continue;
+          const shell = dx * dx + dz * dz > (radius - 1) * (radius - 1) - 0.2 || gy === 9;
+          if (!shell) continue;
+          push(side * 5.2 + dx, gy, 0.4 + dz, gy === 9 ? PALETTE.red : gy <= 3 ? PALETTE.metalDark : PALETTE.metalLight);
+        }
+      }
+    }
+    // Крепления к корпусу.
+    push(side * 4.1, 4, 0.4, PALETTE.metalDark);
+    push(side * 4.1, 6, 0.4, PALETTE.metalDark);
+  }
+  // Иллюминатор на боку, повёрнутом к зрителю (+Z).
+  push(0, 11.2, 3.55, PALETTE.ink, false, 1.9);
+  push(0, 11.2, 3.85, PALETTE.cyan, true, 1.25);
+  push(-0.35, 11.55, 4.05, PALETTE.warm, true, 0.35);
+  // Антенна с красным маячком.
+  push(0, 18.2, 0, PALETTE.metal, false, 0.5);
+  push(0, 19.2, 0, PALETTE.red, true, 0.95);
+  // Кабели и мусор у подножия.
+  push(2.5, 0.1, 5.5, PALETTE.ink, false, 0.55);
+  push(3.2, 0.1, 6.1, PALETTE.ink, false, 0.55);
+  push(3.8, 0.15, 5.6, PALETTE.gold, true, 0.4);
+
+  const rocket = kit.voxels(voxels, ROCKET_SIZE, x, 0.05, z);
+  // Чуть наклонена и развёрнута к зрителю.
+  rocket.rotation.set(0.04, 0.55, -0.09);
+
+  addScrapLabel(kit, DIORAMA_TEXTS.marketplace, '#f08a3c', 2.4, x, 4.7, z + 0.5);
 }

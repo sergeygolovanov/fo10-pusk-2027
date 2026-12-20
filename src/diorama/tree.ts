@@ -1,12 +1,19 @@
 /**
  * C. Ёлка (init.md §5): воксельная ступенчатая ёлка со снежной присыпкой,
  * гирлянда из glow-вокселей, звезда, подарки, мандарины и оливье.
+ * Умеет вспыхивать переливами в празднике (setFlash, init.md §9.4).
  */
-import { PALETTE } from '../data';
+import * as THREE from 'three';
+import { PALETTE, SCENES } from '../data';
 import { createBlobShadow } from '../effects';
 import type { Voxel } from '../voxel';
 import type { Kit } from './kit';
 import { LAYOUT } from './layout';
+
+export interface TreeHandle {
+  /** Вспышка гирлянды: amount 0 — обычный режим, 1 — переливы всеми цветами и усиленная яркость. */
+  setFlash(amount: number, time: number): void;
+}
 
 const TREE_SIZE = 0.62;
 const DRESS_SIZE = 0.3;
@@ -22,7 +29,7 @@ const BULB_COLORS: readonly number[] = [
   PALETTE.purple,
 ];
 
-export function buildTree(kit: Kit): void {
+export function buildTree(kit: Kit): TreeHandle {
   const { x, z } = LAYOUT.tree;
   const treeVoxels: Voxel[] = [];
 
@@ -97,7 +104,51 @@ export function buildTree(kit: Kit): void {
     treeVoxels.push({ x: sx, y: starY + sy, z: sz, color: PALETTE.gold, glow: true });
   }
 
-  kit.voxels(treeVoxels, TREE_SIZE, x, 0, z);
+  const treeGroup = kit.voxels(treeVoxels, TREE_SIZE, x, 0, z);
+
+  // Светящийся меш гирлянды и звёзд: его цвета перекрашиваем при вспышке праздника.
+  const findGlowMesh = (): THREE.InstancedMesh | null => {
+    for (const child of treeGroup.children) {
+      if (child instanceof THREE.InstancedMesh && child.material instanceof THREE.MeshBasicMaterial) return child;
+    }
+    return null;
+  };
+  const glowMesh = findGlowMesh();
+  const originalColors =
+    glowMesh && glowMesh.instanceColor ? Float32Array.from(glowMesh.instanceColor.array as Float32Array) : null;
+  const flashCfg = SCENES.celebrate.treeFlash;
+  const flashColor = new THREE.Color();
+  let flashing = false;
+
+  const setFlash = (amount: number, time: number): void => {
+    const mesh = glowMesh;
+    if (!mesh || !originalColors || !mesh.instanceColor) return;
+    const array = mesh.instanceColor.array as Float32Array;
+    if (amount <= 0.01) {
+      if (flashing) {
+        array.set(originalColors);
+        mesh.instanceColor.needsUpdate = true;
+        flashing = false;
+      }
+      return;
+    }
+    const count = mesh.count;
+    const shift = Math.floor(time * flashCfg.cycleSpeed);
+    const span = flashCfg.brightnessMax - flashCfg.brightnessMin;
+    for (let i = 0; i < count; i += 1) {
+      const hex = flashCfg.palette[(i + shift) % flashCfg.palette.length] ?? PALETTE.gold;
+      flashColor.setHex(hex);
+      const luma = 0.2126 * flashColor.r + 0.7152 * flashColor.g + 0.0722 * flashColor.b;
+      const pulse = flashCfg.brightnessMin + span * Math.abs(Math.sin(time * flashCfg.pulseSpeed + i * 0.85));
+      const k = pulse / Math.max(luma, 0.001);
+      const i3 = i * 3;
+      array[i3] = (originalColors[i3] ?? 0) * (1 - amount) + flashColor.r * k * amount;
+      array[i3 + 1] = (originalColors[i3 + 1] ?? 0) * (1 - amount) + flashColor.g * k * amount;
+      array[i3 + 2] = (originalColors[i3 + 2] ?? 0) * (1 - amount) + flashColor.b * k * amount;
+    }
+    mesh.instanceColor.needsUpdate = true;
+    flashing = true;
+  };
 
   // Украшения у подножия: подарки, мандарины, миска оливье.
   const dress: Voxel[] = [];
@@ -172,4 +223,6 @@ export function buildTree(kit: Kit): void {
     kit.group.remove(shadow.mesh);
     shadow.dispose();
   });
+
+  return { setFlash };
 }

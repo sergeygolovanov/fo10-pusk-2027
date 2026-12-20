@@ -401,12 +401,12 @@ export const PULT = {
   pressSeconds: 0.34,
   labels: {
     reset: 'СБРОС',
-    speed: 'УСКОРИТЬ',
+    speed: 'УСКОРИТЬСЯ',
     break: 'СЛОМАТЬ',
   },
   hints: {
     reset: 'Сбросить всё на старт',
-    speedPrefix: 'Ускорить ×',
+    speedPrefix: 'Ускориться ×',
     break: 'Сломать ракету',
   },
   lampLabels: ['×1', '×2', '×4'] as const,
@@ -430,6 +430,87 @@ export const PULT = {
     reset: { background: '#0f2f55', border: '#5cc8ff', color: '#eaf4ff' },
     speed: { background: '#43350c', border: '#f2c14e', color: '#fff3c4' },
     break: { background: '#471418', border: '#ff6b5e', color: '#ffe4e0' },
+  },
+} as const;
+
+/** Тост PO в празднике (init.md §9.4): реплики по очереди, дублируются на табло. */
+export const TOAST_QUOTES = [
+  'С наступающим! В этом году мы…',
+  '…и главное — мы это сделали!',
+  'Запуск — по плану!',
+] as const;
+
+/**
+ * Сюжетные сцены (этап 7, init.md §9.4–9.5): тайминги праздника у ёлки и покраски забора,
+ * вспышка ёлки, хлопушки, конфетти и мишура, реплики lead.
+ */
+export const SCENES = {
+  celebrate: {
+    /** Когда вспыхивает ёлка и стреляют хлопушки (к приходу PO), сек от начала сцены. */
+    flashStart: 4.2,
+    flashRamp: 0.55,
+    flashEnd: 12.4,
+    /** Тост PO: первая реплика и длительность каждой. */
+    toastStart: 4.75,
+    quoteSeconds: 2.55,
+    /** Моменты залпов хлопушек (сек от начала сцены). */
+    bursts: [4.25, 6.2, 8.15, 10.1] as const,
+    /** Точки хлопушек по бокам сцены относительно PO: смещение по X и Z. */
+    popperOffsetX: 3.6,
+    popperOffsetZ: -0.55,
+    popperY: 1.15,
+    confettiPerBurst: 28,
+    streamersPerBurst: 6,
+    /** Мишура и конфетти (пул частиц). */
+    confetti: {
+      capacity: 220,
+      colors: [0xf2c14e, 0xd6453f, 0x5cc8ff, 0xeb7aa0, 0x3f9b5f, 0x6b4aa0, 0xf08a3c, 0xffe2b8] as const,
+      gravity: 4.2,
+      drag: 1.05,
+      spin: 9,
+      lifeMin: 1.9,
+      lifeMax: 3.1,
+      speedMin: 3.4,
+      speedMax: 7.4,
+      upwardMin: 2.6,
+      upwardMax: 6.2,
+    },
+    streamer: {
+      colors: [0xffe08a, 0xff9ecb, 0x8fe6ff, 0xfff1c2] as const,
+      size: 0.11,
+      length: 7.5,
+      gravity: 3.0,
+      drag: 0.85,
+      spin: 4.5,
+    },
+    /** Вспышка гирлянды ёлки: палитра переливов и яркость. */
+    treeFlash: {
+      palette: [0xf2c14e, 0xd6453f, 0x5cc8ff, 0xeb7aa0, 0x3f9b5f, 0x6b4aa0, 0xf08a3c, 0xffe2b8] as const,
+      cycleSpeed: 7,
+      brightnessMin: 1.15,
+      brightnessMax: 1.85,
+      pulseSpeed: 8,
+    },
+  },
+  fence: {
+    /** Волна покраски забора: старт и длительность (сек от начала сцены). */
+    paintStart: 1.8,
+    paintSeconds: 6.2,
+    /** Реплики lead: команда в начале и «Принято!» после покраски. */
+    commandStart: 0.2,
+    commandEnd: 2.6,
+    commandText: 'Так, все быстро красим забор!',
+    approveStart: 8.7,
+    approveEnd: 10.9,
+    approveText: 'Принято!',
+    paintNote: 'По забору волной проступает картина…',
+    /** Спичбабл: размеры спрайта в мир. единицах и высота над головой персонажа. */
+  },
+  bubble: {
+    width: 6.2,
+    height: 2.71,
+    aboveHead: 3.55,
+    popSeconds: 0.22,
   },
 } as const;
 

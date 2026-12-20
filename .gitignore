@@ -17,6 +17,7 @@ npm-debug.log*
 .env
 .env.*
 !.env.example
+opencode.json
 
 # ОС и редакторы
 .DS_Store

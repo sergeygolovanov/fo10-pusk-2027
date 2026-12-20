@@ -20,7 +20,8 @@ export interface SceneView {
   readonly controls: OrbitControls;
   /** Плавно вернуть камеру на домашнюю позицию (клавиша 0 / двойной клик по пустому месту). */
   resetHome(): void;
-  render(dt: number): void;
+  /** render с опциональной тряской камеры (0..1) и отъездом камеры в финале (0..1). */
+  render(dt: number, shake?: number, pullBack?: number): void;
   dispose(): void;
 }
 
@@ -129,11 +130,16 @@ export function createScene(canvas: HTMLCanvasElement): SceneView {
   let swayCurrent = 0;
   let swayApplied = 0;
   const swayAxis = new THREE.Vector3(0, 1, 0);
+  /** Суммарный сдвиг камеры (отъезд + тряска) в прошлом кадре — снимаем в начале следующего. */
+  const appliedDelta = new THREE.Vector3();
+  /** Текущий отъезд камеры в финале (0 — дома, 1 — отъехали). */
+  let pullCurrent = 0;
 
   const resetHome = (): void => {
     markActive();
     if (reducedMotion) {
       camera.position.copy(HOME_POSITION);
+      appliedDelta.set(0, 0, 0);
       controls.target.copy(HOME_TARGET);
       camera.lookAt(HOME_TARGET);
       swayCurrent = 0;
@@ -149,7 +155,12 @@ export function createScene(canvas: HTMLCanvasElement): SceneView {
     };
   };
 
-  const render = (dt: number): void => {
+  const render = (dt: number, shake = 0, pullBack = 0): void => {
+    // Снимаем прошлый сдвиг тряски/отъезда, чтобы он не накапливался в позиции камеры.
+    if (appliedDelta.lengthSq() > 0) {
+      camera.position.sub(appliedDelta);
+      appliedDelta.set(0, 0, 0);
+    }
     const now = performance.now();
     let swayDesired = 0;
     if (!reducedMotion && !homeTween) {
@@ -180,6 +191,30 @@ export function createScene(canvas: HTMLCanvasElement): SceneView {
     }
 
     controls.update();
+    // Базовая позиция после OrbitControls: к ней временно добавляем отъезд и тряску.
+    const basePos = camera.position.clone();
+
+    // Отъезд камеры в финале (READY/LAUNCH): отодвигаем и чуть приподнимаем вид,
+    // чтобы в кадр влезли небо, салют и надпись «HAPPY NEW YEAR 2027».
+    if (reducedMotion) {
+      pullCurrent = pullBack;
+    } else {
+      pullCurrent += (pullBack - pullCurrent) * Math.min(1, dt * 2.6);
+      if (Math.abs(pullCurrent) < 0.001 && pullBack === 0) pullCurrent = 0;
+    }
+    if (pullCurrent > 0.0001) {
+      const offset = basePos.clone().sub(controls.target);
+      offset.multiplyScalar(1 + 0.17 * pullCurrent);
+      offset.y += 1.5 * pullCurrent;
+      camera.position.copy(controls.target).add(offset);
+    }
+    if (shake > 0.0005 && !reducedMotion) {
+      camera.position.x += (Math.random() * 2 - 1) * shake;
+      camera.position.y += (Math.random() * 2 - 1) * shake * 0.8;
+      camera.position.z += (Math.random() * 2 - 1) * shake;
+    }
+    appliedDelta.copy(camera.position).sub(basePos);
+    camera.lookAt(controls.target);
     composer.render();
   };
 

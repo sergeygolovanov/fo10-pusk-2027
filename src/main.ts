@@ -1,13 +1,15 @@
 /**
  * Точка входа: собирает сцену, состояние, табло, пульт, команду, UI и крутит requestAnimationFrame-цикл (init.md §12).
- * Этапы 1–7: диорама, воксельная ракета «UR», 16 персонажей команды, цикл и LED-табло,
- * пульт на бортике, поломка/починка и сюжетные сцены (праздник у ёлки и покраска забора).
+ * Этапы 1–8: диорама, воксельная ракета «UR», 16 персонажей команды, цикл и LED-табло,
+ * пульт на бортике, поломка/починка, сюжетные сцены (праздник у ёлки и покраска забора)
+ * и финал (отсчёт, осечка, взлёт, салют, конфетти и «HAPPY NEW YEAR 2027»).
  */
 import './styles.css';
 import { createAudio } from './audio';
 import { createBoard } from './board';
 import { createBreakdown } from './breakdown';
 import { createSnow } from './effects';
+import { createFinale } from './finale';
 import { createDiorama } from './props';
 import { createPult } from './pult';
 import { createRocket } from './rocket';
@@ -59,6 +61,10 @@ view.scene.add(breakdown.group);
 // Сюжетные сцены: праздник у ёлки (вспышка, хлопушки, тост) и волна покраски забора.
 const scenes = createStoryScenes({ fence: diorama.fence, tree: diorama.tree, members: team.members });
 view.scene.add(scenes.group);
+
+// Финал: отсчёт, осечка, взлёт, салют, конфетти и надпись «HAPPY NEW YEAR 2027».
+const finale = createFinale();
+view.scene.add(finale.group);
 
 const snow = createSnow();
 view.scene.add(snow.points);
@@ -135,11 +141,13 @@ function frame(now: number): void {
   rocket.update(state);
   team.update(dt, state);
   scenes.update(dt, state, elapsed);
+  finale.update(dt, state, elapsed);
   board.update(state, elapsed);
   pult.update(dt, state);
   breakdown.update(dt, state);
-  snow.update(dt, elapsed);
-  view.render(dt);
+  snow.update(dt, elapsed, finale.snowBoost(state));
+  const pullBack = state.mode === 'READY' || state.mode === 'LAUNCH' ? 1 : 0;
+  view.render(dt, finale.shakeAmount(state), pullBack);
 
   requestAnimationFrame(frame);
 }

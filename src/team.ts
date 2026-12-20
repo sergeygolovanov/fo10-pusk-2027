@@ -17,7 +17,7 @@ import {
   type ChibiPose,
   type ChibiRig,
 } from './characters';
-import { TEAM_TUNING, TEAMMATES, type HandItem, type RoleId, type TeammateConfig } from './data';
+import { FINALE, TEAM_TUNING, TEAMMATES, type HandItem, type RoleId, type TeammateConfig } from './data';
 import { LAYOUT, TEAM_SPOTS } from './diorama/layout';
 import { createBlobShadowBatch } from './effects';
 import type { CycleMode, GameState } from './state';
@@ -265,6 +265,22 @@ function launchSpot(index: number): { x: number; z: number } {
 /** Курс лица на запуске: к зрителю, у каждого свой лёгкий наклон. */
 function launchFaceYaw(actor: Actor): number {
   return TEAM_SPOTS.launch.yaw + (hash01(actor.index * 5.3 + 2) - 0.5) * 0.3;
+}
+
+/**
+ * Поведение на запуске по времени сцены: отсчёт — все смотрят на ракету (awe);
+ * осечка — тестеры ликуют, разработчики хватаются за голову; взлёт — все танцуют.
+ */
+function launchPoseFor(actor: Actor, modeTime: number): { pose: ChibiPose; yaw: number } {
+  if (modeTime < FINALE.liftStart) {
+    const yaw = padYawFrom(actor.x, actor.z);
+    if (modeTime >= FINALE.misfireStart) {
+      if (actor.role === 'tester') return { pose: 'cheer', yaw };
+      if (actor.role === 'developer') return { pose: 'panic', yaw };
+    }
+    return { pose: 'awe', yaw };
+  }
+  return { pose: 'dance', yaw: launchFaceYaw(actor) };
 }
 
 /** Куда убежать от ракеты при поломке: радиально наружу, в свободную точку. */
@@ -653,10 +669,12 @@ function arrivePo(actor: Actor, mode: CycleMode): void {
       setState(actor, 'paint', 'paint');
       actor.yaw = Math.PI;
       break;
-    case 'LAUNCH':
-      setState(actor, 'celebrate', 'dance');
-      actor.yaw = TEAM_SPOTS.launch.yaw;
+    case 'LAUNCH': {
+      const lp = launchPoseFor(actor, 0);
+      setState(actor, 'celebrate', lp.pose);
+      actor.yaw = lp.yaw;
       break;
+    }
     default:
       placePoAtSeat(actor);
       setState(actor, 'work', 'sit');
@@ -709,10 +727,12 @@ function tickPo(actor: Actor, dt: number, state: Readonly<GameState>): void {
       setState(actor, 'paint', 'paint');
       actor.yaw = Math.PI;
       break;
-    case 'LAUNCH':
-      setState(actor, 'celebrate', 'dance');
-      actor.yaw = TEAM_SPOTS.launch.yaw;
+    case 'LAUNCH': {
+      const lp = launchPoseFor(actor, state.modeTime);
+      setState(actor, 'celebrate', lp.pose);
+      turnToward(actor, lp.yaw, dt);
       break;
+    }
     case 'READY':
       if (inOffice(actor)) {
         placePoAtSeat(actor);
@@ -911,14 +931,13 @@ function tickReady(actor: Actor, dt: number): void {
   turnToward(actor, padYawFrom(actor.x, actor.z), dt, TEAM_TUNING.turnSpeed * 0.7);
 }
 
-function tickLaunch(actor: Actor, dt: number): void {
+function tickLaunch(actor: Actor, dt: number, state: Readonly<GameState>): void {
   if (actor.state === 'flee') {
-    if (followGroundPath(actor, TEAM_TUNING.sceneRunSpeed, dt, 0.2)) {
-      setState(actor, 'celebrate', 'dance');
-    }
-    return;
+    if (!followGroundPath(actor, TEAM_TUNING.sceneRunSpeed, dt, 0.2)) return;
   }
-  turnToward(actor, launchFaceYaw(actor), dt);
+  const lp = launchPoseFor(actor, state.modeTime);
+  setState(actor, 'celebrate', lp.pose);
+  turnToward(actor, lp.yaw, dt);
 }
 
 function tickReset(actor: Actor, dt: number): void {
@@ -955,7 +974,7 @@ function tick(actor: Actor, dt: number, state: Readonly<GameState>, rate: number
       tickReady(actor, dt);
       break;
     case 'LAUNCH':
-      tickLaunch(actor, dt);
+      tickLaunch(actor, dt, state);
       break;
     case 'RESET':
       tickReset(actor, dt);

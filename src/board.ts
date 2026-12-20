@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { BOARD, PALETTE, TIMINGS } from './data';
 import { LAYOUT } from './diorama/layout';
 import { createCanvasTexture } from './labels';
+import { finaleCaptionAt } from './finale';
 import { celebrateQuoteAt, fenceCaptionAt } from './scenes';
 import { createInitialState, type CycleMode, type GameState } from './state';
 
@@ -198,7 +199,7 @@ function drawNote(ctx: CanvasRenderingContext2D, state: Readonly<GameState>, tim
     mode === 'RESET'
       ? 'Все на стартовые точки'
       : mode === 'LAUNCH'
-        ? 'Отсчёт · осечка · взлёт · салют'
+        ? finaleCaptionAt(state.modeTime)
         : mode === 'READY'
           ? 'Все замерли и смотрят на ракету'
           : mode === 'CELEBRATE'

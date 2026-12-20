@@ -515,6 +515,69 @@ export const SCENES = {
 } as const;
 
 /**
+ * Финал: запуск (этап 8, init.md §9.6). Времена — секунды от начала LAUNCH (реальное время).
+ * Сценарий: отсчёт 3·2·1 → осечка 1,5 с → взлёт с пламенем и дымом → салют, конфетти,
+ * снегопад усиливается, надпись «HAPPY NEW YEAR 2027», все танцуют, ёлка мигает в такт.
+ */
+export const FINALE = {
+  countdownStart: 0.2,
+  digitSeconds: 0.9,
+  digits: ['3', '2', '1'] as const,
+  misfireStart: 2.9,
+  liftStart: 4.4,
+  /** Высота ракеты: lift(t) = liftSpeed0·t + ½·liftAccel·t². */
+  liftSpeed0: 1.15,
+  liftAccel: 1.5,
+  liftSmokeSeconds: 5.5,
+  fireworkStart: 5.1,
+  fireworkEnd: 24.6,
+  fireworkFirstGap: [0.25, 0.45] as const,
+  fireworkGap: [0.5, 0.9] as const,
+  fireworkSparseAfter: 13.2,
+  fireworkSparseGap: [0.95, 1.55] as const,
+  fireworkBurst: 34,
+  fireworkColors: [0xf2c14e, 0xffe2b8, 0xeb7aa0, 0x5cc8ff, 0x3f9b5f, 0xf08a3c, 0x6b4aa0, 0xd6453f] as const,
+  /** Небесные точки салюта: x, y, z (мир. ед.). */
+  fireworkSky: { minX: -10, maxX: 12, minY: 14.5, maxY: 21.5, minZ: -9, maxZ: 7 },
+  /** Воксельная надпись «HAPPY NEW YEAR 2027» в небе. */
+  lettersText: 'HAPPY NEW YEAR 2027',
+  lettersIn: 5.9,
+  lettersPop: 0.55,
+  lettersVoxel: 0.34,
+  lettersPosition: { x: -1.2, y: 17.1, z: 2.0 },
+  lettersYaw: 0.63,
+  lettersPalette: { happy: 0xf2c14e, new: 0xffe2b8, year: 0xeb7aa0, number: 0x5cc8ff },
+  /** Крупные воксельные цифры отсчёта над ракетой. */
+  digitsVoxel: 0.66,
+  digitsY: 17.4,
+  digitsYaw: 0.42,
+  digitsColors: [0xf2c14e, 0xffe2b8, 0xff8a3c] as const,
+  liftoffSmokeEvery: 0.045,
+  liftoffFlameEvery: 0.028,
+  liftoffFlameBurst: 46,
+  misfirePuffs: 7,
+  confettiStart: 5.2,
+  confettiEnd: 23.4,
+  confettiEvery: 0.06,
+  confettiPerTick: 2,
+  /** Танцы и мигание ёлки в такт. */
+  danceStart: 5.0,
+  treeFlashSpeed: 1.25,
+  treeFlashAmount: 0.85,
+  /** Залпы хлопушек в финале (сек от начала LAUNCH). */
+  popperBursts: [4.9, 7.6, 10.3, 13.0, 15.7, 18.4, 21.1, 23.8] as const,
+  /** Лёгкая тряска камеры при осечке и взлёте. */
+  shake: { liftoffMax: 0.36, liftoffSeconds: 3.2, misfire: 0.13 },
+  /** Во сколько раз усиливается снегопад после взлёта. */
+  snowBoost: 2.1,
+  capacities: { sparks: 360, smoke: 96, confetti: 220 },
+  colors: {
+    flame: [0xfff1a8, 0xffc14d, 0xff8a3c, 0xff6a3d] as const,
+    smoke: [0x6a7690, 0x525d75, 0x828da6] as const,
+  },
+} as const;
+
+/**
  * Поломка и починка (этап 6, init.md §9.1, §9.2): тайминги и параметры искр, дыма,
  * летящих запчастей, падающих чужаков, тряски ракеты, диагностики и сварки.
  * Времена сценария BREAK — в «производственных» секундах (ускоряются множителем).

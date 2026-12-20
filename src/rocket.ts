@@ -10,9 +10,10 @@
  *   85–100% — приёмка: золотые ободки, иллюминатор, огни, надпись «UR» и наклейка «QA approved».
  */
 import * as THREE from 'three';
-import { DIORAMA_TEXTS, HAVOC, PALETTE, TIMINGS } from './data';
+import { DIORAMA_TEXTS, FINALE, HAVOC, PALETTE, TIMINGS } from './data';
 import { LAYOUT, REPAIR_PAD } from './diorama/layout';
 import { createBlobShadow } from './effects';
+import { launchLiftAt } from './finale';
 import { createCanvasTexture } from './labels';
 import type { GameState } from './state';
 import { buildProgressVoxelMesh, type OrderedVoxel } from './voxel';
@@ -568,17 +569,32 @@ export function createRocket(): RocketView {
   const baseZ = LAYOUT.repairPad.z;
   const update = (state: Readonly<GameState>): void => {
     applyProgress(state.progress);
+    const t = state.modeTime;
     // Тряска при поломке: ракета дрожит и кренится, к концу BREAK затухает.
     if (state.mode === 'BREAK') {
-      const k = Math.max(0, 1 - state.modeTime / TIMINGS.breakSeconds);
-      const t = state.modeTime;
+      const k = Math.max(0, 1 - t / TIMINGS.breakSeconds);
       group.position.set(
         baseX + Math.sin(t * 53) * HAVOC.shake.x * k,
         baseY,
         baseZ + Math.cos(t * 47) * HAVOC.shake.z * k,
       );
       group.rotation.z = Math.sin(t * 41) * HAVOC.shake.rot * k;
-    } else if (group.position.x !== baseX || group.rotation.z !== 0) {
+    } else if (state.mode === 'LAUNCH' && t >= FINALE.liftStart) {
+      // Взлёт: ракета уходит вверх с лёгким покачиванием.
+      const u = t - FINALE.liftStart;
+      const lift = launchLiftAt(t);
+      group.position.set(baseX + Math.sin(u * 15) * 0.1, baseY + lift, baseZ + Math.cos(u * 13) * 0.07);
+      group.rotation.z = Math.sin(u * 10) * 0.035;
+    } else if (state.mode === 'LAUNCH' && t >= FINALE.misfireStart) {
+      // Осечка: дёргается на месте и «чихает».
+      const u = t - FINALE.misfireStart;
+      group.position.set(
+        baseX + Math.sin(u * 61) * 0.06,
+        baseY + Math.abs(Math.sin(u * 24)) * 0.14,
+        baseZ + Math.cos(u * 53) * 0.05,
+      );
+      group.rotation.z = Math.sin(u * 47) * 0.045;
+    } else if (group.position.x !== baseX || group.position.y !== baseY || group.rotation.z !== 0) {
       group.position.set(baseX, baseY, baseZ);
       group.rotation.z = 0;
     }

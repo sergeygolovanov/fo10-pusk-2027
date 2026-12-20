@@ -7,7 +7,8 @@ import { SCENES, SNOW } from './data';
 
 export interface Snow {
   readonly points: THREE.Points;
-  update(dt: number, elapsed: number): void;
+  /** intensity > 1 — усиленный снегопад (метель и финал). */
+  update(dt: number, elapsed: number, intensity?: number): void;
   dispose(): void;
 }
 
@@ -89,13 +90,15 @@ export function createSnow(): Snow {
   const halfWidth = width / 2;
   const halfDepth = depth / 2;
 
-  function update(dt: number, elapsed: number): void {
+  /** intensity > 1 — усиленный снегопад (метель фонового события и финала). */
+  function update(dt: number, elapsed: number, intensity = 1): void {
+    const wind = 1 + (intensity - 1) * 0.6;
     for (let i = 0; i < count; i += 1) {
       const i3 = i * 3;
       const phase = phases[i] ?? 0;
-      let x = (positions[i3] ?? 0) + (Math.sin(elapsed * 0.7 + phase) * 0.35 + 0.25) * dt;
-      let y = (positions[i3 + 1] ?? 0) - (speeds[i] ?? 1.5) * dt;
-      let z = (positions[i3 + 2] ?? 0) + Math.cos(elapsed * 0.5 + phase) * 0.2 * dt;
+      let x = (positions[i3] ?? 0) + (Math.sin(elapsed * 0.7 + phase) * 0.35 + 0.25) * dt * wind;
+      let y = (positions[i3 + 1] ?? 0) - (speeds[i] ?? 1.5) * dt * intensity;
+      let z = (positions[i3 + 2] ?? 0) + Math.cos(elapsed * 0.5 + phase) * 0.2 * dt * wind;
 
       if (y < 0) y += height;
       if (x > halfWidth) x -= width;

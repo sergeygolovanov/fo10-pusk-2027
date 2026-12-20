@@ -7,7 +7,7 @@
  * и в конце одобрительно кивает: «Принято!».
  */
 import * as THREE from 'three';
-import { PALETTE, SCENES, TOAST_QUOTES } from './data';
+import { FINALE, PALETTE, SCENES, TOAST_QUOTES } from './data';
 import type { FenceHandle } from './diorama/fence';
 import { TEAM_SPOTS } from './diorama/layout';
 import type { TreeHandle } from './diorama/tree';
@@ -230,6 +230,23 @@ export function createStoryScenes(deps: StoryScenesDeps): StoryScenes {
     }
   };
 
+  /** Финал: после взлёта хлопушки палят конфетти, ёлка мигает в такт танцам. */
+  const updateLaunch = (state: Readonly<GameState>, time: number): void => {
+    const t = state.modeTime;
+    deps.fence.setPainted(state.fencePainted);
+    const dancing = t >= FINALE.danceStart;
+    poppers.visible = dancing;
+    deps.tree.setFlash(dancing ? FINALE.treeFlashAmount : 0, time * FINALE.treeFlashSpeed);
+    while (
+      burstIndex < FINALE.popperBursts.length &&
+      t >= (FINALE.popperBursts[burstIndex] ?? Number.POSITIVE_INFINITY)
+    ) {
+      burstIndex += 1;
+      burstPoppers();
+    }
+    bubble.hide();
+  };
+
   const update = (dt: number, state: Readonly<GameState>, time: number): void => {
     const mode = state.mode;
     if (mode !== lastMode) {
@@ -241,6 +258,8 @@ export function createStoryScenes(deps: StoryScenesDeps): StoryScenes {
       updateCelebrate(state, time);
     } else if (mode === 'FENCE') {
       updateFence(state, time);
+    } else if (mode === 'LAUNCH') {
+      updateLaunch(state, time);
     } else {
       poppers.visible = false;
       deps.tree.setFlash(0, time);

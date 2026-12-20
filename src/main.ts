@@ -1,12 +1,13 @@
 /**
- * Точка входа: собирает сцену, состояние, табло, команду, UI и крутит requestAnimationFrame-цикл (init.md §12).
- * Этапы 1–4: диорама, воксельная ракета «UR», 16 персонажей команды, цикл и LED-табло процесса.
+ * Точка входа: собирает сцену, состояние, табло, пульт, команду, UI и крутит requestAnimationFrame-цикл (init.md §12).
+ * Этапы 1–5: диорама, воксельная ракета «UR», 16 персонажей команды, цикл и LED-табло процесса, пульт на бортике.
  */
 import './styles.css';
 import { createAudio } from './audio';
 import { createBoard } from './board';
 import { createSnow } from './effects';
 import { createDiorama } from './props';
+import { createPult } from './pult';
 import { createRocket } from './rocket';
 import { createScene } from './scene';
 import { GameStore, type CycleMode, type GameState } from './state';
@@ -36,10 +37,22 @@ view.scene.add(team.group);
 const board = createBoard();
 view.scene.add(board.group);
 
+// Пульт на переднем бортике: кнопки и клавиши 1/2/3/0 работают с состоянием цикла и камерой.
+const pult = createPult(
+  { camera: view.camera, domElement: view.renderer.domElement },
+  {
+    reset: () => store.reset(),
+    speed: () => store.cycleSpeed(),
+    break: () => store.breakRocket(),
+    home: () => view.resetHome(),
+  },
+);
+view.scene.add(pult.group);
+
 const snow = createSnow();
 view.scene.add(snow.points);
 
-// TODO(этап 5): предпросмотр фазы, прогресса и скорости в dev-режиме — ?progress=67&mode=CELEBRATE&speed=2 (в прод-сборку не попадает).
+// Dev-предпросмотр (в прод-сборку не попадает): ?progress=67&mode=CELEBRATE&speed=2.
 const params = import.meta.env.DEV ? new URLSearchParams(window.location.search) : null;
 const MODES: readonly CycleMode[] = [
   'MAKING',
@@ -94,8 +107,9 @@ function frame(now: number): void {
   rocket.update(state);
   team.update(dt, state);
   board.update(state, elapsed);
+  pult.update(dt, state);
   snow.update(dt, elapsed);
-  view.render();
+  view.render(dt);
 
   requestAnimationFrame(frame);
 }

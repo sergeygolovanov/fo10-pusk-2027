@@ -16,6 +16,15 @@ export interface BoardView {
   dispose(): void;
 }
 
+const REDUCED_MOTION =
+  typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/** Мигание с учётом prefers-reduced-motion: при reduced motion — ровный яркий свет. */
+function blinkAlpha(time: number, speed: number, low: number, high: number): number {
+  if (REDUCED_MOTION) return high;
+  return low + (high - low) * Math.abs(Math.sin(time * speed));
+}
+
 type StageStatus = 'done' | 'active' | 'pending';
 
 interface StageItem {
@@ -87,7 +96,7 @@ function drawProgressBar(
   ctx.beginPath();
   ctx.roundRect(x + 4, y + 4, w - 8, h - 8, 10);
   ctx.clip();
-  if (paused) ctx.globalAlpha = 0.4 + 0.42 * Math.abs(Math.sin(time * 5));
+  if (paused) ctx.globalAlpha = blinkAlpha(time, 5, 0.4, 0.82);
   if (fillW > 0) {
     ctx.fillStyle = barColor;
     ctx.fillRect(x + 4, y + 4, fillW, h - 8);
@@ -104,7 +113,7 @@ function drawProgressBar(
   ctx.restore();
 
   if (paused) {
-    const alpha = 0.55 + 0.45 * Math.abs(Math.sin(time * 5));
+    const alpha = blinkAlpha(time, 5, 0.55, 1);
     const midY = y + h / 2;
     const cx = x + w / 2 - 46;
     ctx.save();
@@ -149,7 +158,7 @@ function drawStages(ctx: CanvasRenderingContext2D, state: Readonly<GameState>, t
       ctx.globalAlpha = 1;
     } else if (item.status === 'active') {
       ctx.fillStyle = c.active;
-      ctx.globalAlpha = 0.55 + 0.45 * Math.abs(Math.sin(time * 7));
+      ctx.globalAlpha = blinkAlpha(time, 7, 0.55, 1);
     } else {
       ctx.fillStyle = c.dim;
       ctx.globalAlpha = 1;
@@ -171,7 +180,14 @@ function drawNote(ctx: CanvasRenderingContext2D, mode: CycleMode, time: number):
   ctx.textBaseline = 'middle';
   ctx.font = `800 42px ${BOARD.font}`;
   ctx.fillStyle = view.color;
-  ctx.globalAlpha = mode === 'BREAK' ? 0.45 + 0.55 * Math.abs(Math.sin(time * 8)) : mode === 'LAUNCH' ? 0.8 + 0.2 * Math.sin(time * 5) : 1;
+  ctx.globalAlpha =
+    mode === 'BREAK'
+      ? blinkAlpha(time, 8, 0.45, 1)
+      : mode === 'LAUNCH'
+        ? REDUCED_MOTION
+          ? 1
+          : 0.8 + 0.2 * Math.sin(time * 5)
+        : 1;
   ctx.fillText(view.note, BOARD.textureWidth / 2, 262);
   const subtitle =
     mode === 'RESET'
@@ -253,9 +269,9 @@ function drawBoard(
   ctx.fillStyle = view.color;
   ctx.globalAlpha =
     state.mode === 'BREAK'
-      ? 0.45 + 0.55 * Math.abs(Math.sin(time * 8))
+      ? blinkAlpha(time, 8, 0.45, 1)
       : state.mode === 'READY'
-        ? 0.76 + 0.24 * Math.abs(Math.sin(time * 5))
+        ? blinkAlpha(time, 5, 0.76, 1)
         : 1;
   ctx.shadowColor = view.color;
   ctx.shadowBlur = 18;
@@ -322,8 +338,8 @@ function drawSpeedSign(
     ctx.stroke();
   }
 
-  // Лампочки по краям: на ×2/×4 попеременно вспыхивают.
-  const lampOn = Math.sin(time * 10) > 0;
+  // Лампочки по краям: на ×2/×4 попеременно вспыхивают (при reduced motion — ровно горят).
+  const lampOn = REDUCED_MOTION ? true : Math.sin(time * 10) > 0;
   for (const cx of [20, w - 20]) {
     ctx.beginPath();
     ctx.arc(cx, h / 2, 8, 0, Math.PI * 2);

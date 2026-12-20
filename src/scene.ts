@@ -1,6 +1,8 @@
 /**
  * Рендерер, камера, свет и постобработка (init.md §3, §8.5, §12).
  * Свет: тёплое «зимнее солнце» + холодный заполняющий + небо/земля.
+ * Камера: OrbitControls с демпфированием, плавный возврат «домой» и лёгкое
+ * покачивание после 15 секунд простоя (если не включён prefers-reduced-motion).
  * Bloom: EffectComposer → RenderPass → UnrealBloomPass → OutputPass.
  */
 import * as THREE from 'three';
@@ -9,14 +11,16 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
-import { BLOOM, PALETTE } from './data';
+import { BLOOM, CAMERA, PALETTE } from './data';
 
 export interface SceneView {
   readonly scene: THREE.Scene;
   readonly camera: THREE.PerspectiveCamera;
   readonly renderer: THREE.WebGLRenderer;
   readonly controls: OrbitControls;
-  render(): void;
+  /** Плавно вернуть камеру на домашнюю позицию (клавиша 0 / двойной клик по пустому месту). */
+  resetHome(): void;
+  render(dt: number): void;
   dispose(): void;
 }
 
@@ -24,10 +28,17 @@ export interface SceneView {
 const HOME_POSITION = new THREE.Vector3(32, 25, 44);
 const HOME_TARGET = new THREE.Vector3(0, 2.8, 0);
 
+/** Плавный старт-финиш для возврата камеры. */
+function smoothstep(t: number): number {
+  const c = Math.min(1, Math.max(0, t));
+  return c * c * (3 - 2 * c);
+}
+
 export function createScene(canvas: HTMLCanvasElement): SceneView {
   const width = window.innerWidth;
   const height = window.innerHeight;
   const pixelRatio = Math.min(window.devicePixelRatio, 2);
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   const renderer = new THREE.WebGLRenderer({
     canvas,
@@ -92,17 +103,100 @@ export function createScene(canvas: HTMLCanvasElement): SceneView {
   };
   window.addEventListener('resize', onResize);
 
+  // --- Камера: возврат «домой» и покачивание после простоя ---
+  let lastActive = performance.now();
+  const markActive = (): void => {
+    lastActive = performance.now();
+  };
+  const onControlStart = (): void => {
+    markActive();
+    homeTween = null;
+  };
+  const onControlEnd = markActive;
+  controls.addEventListener('start', onControlStart);
+  controls.addEventListener('end', onControlEnd);
+  window.addEventListener('pointerdown', markActive, true);
+  window.addEventListener('wheel', markActive, { capture: true, passive: true });
+  window.addEventListener('keydown', markActive, true);
+
+  interface HomeTween {
+    time: number;
+    readonly fromPosition: THREE.Vector3;
+    readonly fromTarget: THREE.Vector3;
+  }
+  let homeTween: HomeTween | null = null;
+  /** Текущий и применённый угол покачивания (рад вокруг оси Y через цель камеры). */
+  let swayCurrent = 0;
+  let swayApplied = 0;
+  const swayAxis = new THREE.Vector3(0, 1, 0);
+
+  const resetHome = (): void => {
+    markActive();
+    if (reducedMotion) {
+      camera.position.copy(HOME_POSITION);
+      controls.target.copy(HOME_TARGET);
+      camera.lookAt(HOME_TARGET);
+      swayCurrent = 0;
+      swayApplied = 0;
+      homeTween = null;
+      controls.update();
+      return;
+    }
+    homeTween = {
+      time: 0,
+      fromPosition: camera.position.clone(),
+      fromTarget: controls.target.clone(),
+    };
+  };
+
+  const render = (dt: number): void => {
+    const now = performance.now();
+    let swayDesired = 0;
+    if (!reducedMotion && !homeTween) {
+      const idleSeconds = (now - lastActive) / 1000 - CAMERA.idleDelaySeconds;
+      if (idleSeconds > 0) {
+        swayDesired = Math.sin(idleSeconds * CAMERA.swaySpeed) * CAMERA.swayAngle;
+      }
+    }
+    // Плавно подводим покачивание и вращаем камеру вокруг цели на разницу углов.
+    swayCurrent += (swayDesired - swayCurrent) * Math.min(1, dt * 1.8);
+    const swayDelta = swayCurrent - swayApplied;
+    if (Math.abs(swayDelta) > 1e-5) {
+      const offset = camera.position.clone().sub(controls.target);
+      offset.applyAxisAngle(swayAxis, swayDelta);
+      camera.position.copy(controls.target).add(offset);
+      swayApplied = swayCurrent;
+    }
+
+    if (homeTween) {
+      homeTween.time += dt;
+      const k = smoothstep(homeTween.time / CAMERA.homeTweenSeconds);
+      camera.position.lerpVectors(homeTween.fromPosition, HOME_POSITION, k);
+      controls.target.lerpVectors(homeTween.fromTarget, HOME_TARGET, k);
+      // Пока идёт возврат, покачивание сбрасываем.
+      swayCurrent = 0;
+      swayApplied = 0;
+      if (homeTween.time >= CAMERA.homeTweenSeconds) homeTween = null;
+    }
+
+    controls.update();
+    composer.render();
+  };
+
   return {
     scene,
     camera,
     renderer,
     controls,
-    render(): void {
-      controls.update();
-      composer.render();
-    },
+    resetHome,
+    render,
     dispose(): void {
       window.removeEventListener('resize', onResize);
+      window.removeEventListener('pointerdown', markActive, true);
+      window.removeEventListener('wheel', markActive, true);
+      window.removeEventListener('keydown', markActive, true);
+      controls.removeEventListener('start', onControlStart);
+      controls.removeEventListener('end', onControlEnd);
       controls.dispose();
       composer.dispose();
       renderer.dispose();

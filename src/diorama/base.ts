@@ -45,10 +45,13 @@ export function buildBase(kit: Kit): void {
   };
 
   const edge = Math.round((HALF - 0.6) / MOUND_SIZE); // 33
-  // Передний край — с просветом под вход (КПП в правом переднем углу).
+  // Передний край — с просветом под вход (КПП в правом переднем углу) и под пульт.
   const gateGap = Math.round(11.6 / MOUND_SIZE);
+  const pultMin = Math.round((LAYOUT.pult.x - LAYOUT.pult.width / 2 - 0.5) / MOUND_SIZE);
+  const pultMax = Math.round((LAYOUT.pult.x + LAYOUT.pult.width / 2 + 0.5) / MOUND_SIZE);
   for (let gx = -edge; gx <= edge; gx += 1) {
     if (gx >= gateGap && gx <= edge) continue;
+    if (gx >= pultMin && gx <= pultMax) continue;
     addLump(gx, edge, (gx * 7 + 13) % 5 < 2 ? 2 : 1);
   }
   // Левый и правый края.

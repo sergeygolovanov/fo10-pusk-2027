@@ -110,3 +110,24 @@ body {
   font: inherit;
   text-align: center;
 }
+
+/* Подсказка при наведении на кнопку пульта (init.md §8.1). */
+.pult-tip {
+  position: fixed;
+  z-index: 20;
+  padding: 6px 10px;
+  border: 1px solid rgba(160, 185, 255, 0.32);
+  border-radius: 8px;
+  background: rgba(8, 14, 28, 0.92);
+  color: var(--hud-text);
+  font-size: 13px;
+  line-height: 1.2;
+  white-space: nowrap;
+  pointer-events: none;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+  backdrop-filter: blur(6px);
+}
+
+.pult-tip[hidden] {
+  display: none;
+}

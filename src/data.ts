@@ -380,6 +380,59 @@ export const TEAM_TUNING = {
 /** Масштаб модели человечка: ~13,3 локальных вокселя × 0,26 ≈ 3,45 мир. единицы. */
 export const CHARACTER_SCALE = 0.26;
 
+/** Камера (init.md §8.5): плавный возврат «домой» и лёгкое покачивание после простоя. */
+export const CAMERA = {
+  /** Сколько секунд без действий должно пройти до покачивания. */
+  idleDelaySeconds: 15,
+  /** Частота и амплитуда (рад) лёгкого покачивания. */
+  swaySpeed: 0.55,
+  swayAngle: 0.035,
+  /** Длительность плавного возврата камеры «домой» (сек). */
+  homeTweenSeconds: 0.9,
+} as const;
+
+/** Пульт на переднем бортике диорамы (init.md §8.1): подписи, подсказки, цвета, пороги клика. */
+export const PULT = {
+  /** Клик засчитывается, только если указатель сдвинулся не больше чем на 5 px и прошло меньше 300 мс. */
+  clickMaxMovePx: 5,
+  clickMaxMs: 300,
+  /** Ход кнопки при нажатии (мир. ед., ~2 вокселя) и длительность пружинки (сек). */
+  pressDepth: 0.24,
+  pressSeconds: 0.34,
+  labels: {
+    reset: 'СБРОС',
+    speed: 'УСКОРИТЬ',
+    break: 'СЛОМАТЬ',
+  },
+  hints: {
+    reset: 'Сбросить всё на старт',
+    speedPrefix: 'Ускорить ×',
+    break: 'Сломать ракету',
+  },
+  lampLabels: ['×1', '×2', '×4'] as const,
+  colors: {
+    plate: 0x2c3448,
+    trim: 0x4c5772,
+    pedestal: 0x1c2233,
+    reset: 0x3f86d8,
+    resetRim: 0x1b3f66,
+    speed: 0xf2b53a,
+    speedRim: 0x5c4714,
+    breakBase: 0x4c5772,
+    break: 0xd6453f,
+    lampOn: 0xffd166,
+    lampOff: 0x3a4459,
+    glowCyan: PALETTE.cyan,
+    glowGold: PALETTE.gold,
+  },
+  /** Цвета табличек-подписей под кнопками. */
+  labelStyles: {
+    reset: { background: '#0f2f55', border: '#5cc8ff', color: '#eaf4ff' },
+    speed: { background: '#43350c', border: '#f2c14e', color: '#fff3c4' },
+    break: { background: '#471418', border: '#ff6b5e', color: '#ffe4e0' },
+  },
+} as const;
+
 /** Снегопад: объём вокруг сцены (init.md §13: ~2000 частиц). */
 export const SNOW = {
   count: 2000,

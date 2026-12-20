@@ -7,6 +7,7 @@
  * и в конце одобрительно кивает: «Принято!».
  */
 import * as THREE from 'three';
+import type { AudioEngine } from './audio';
 import { FINALE, PALETTE, SCENES, TOAST_QUOTES } from './data';
 import type { FenceHandle } from './diorama/fence';
 import { TEAM_SPOTS } from './diorama/layout';
@@ -24,6 +25,8 @@ export interface StoryScenesDeps {
   readonly fence: FenceHandle;
   readonly tree: TreeHandle;
   readonly members: readonly SceneMember[];
+  /** Звук (этап 10): хлопушки, фанфары, тост (если звук включён). */
+  readonly audio?: AudioEngine;
 }
 
 export interface StoryScenes {
@@ -115,8 +118,10 @@ export function createStoryScenes(deps: StoryScenesDeps): StoryScenes {
 
   let lastMode: CycleMode | null = null;
   let burstIndex = 0;
+  let lastQuoteText: string | null = null;
 
   const burstPoppers = (): void => {
+    deps.audio?.popper();
     const cfg = SCENES.celebrate;
     const conf = cfg.confetti;
     const streamer = cfg.streamer;
@@ -193,6 +198,10 @@ export function createStoryScenes(deps: StoryScenesDeps): StoryScenes {
 
     // Тост PO: облачко над головой, реплики по очереди.
     const quote = celebrateQuoteAt(t);
+    if (quote !== lastQuoteText) {
+      lastQuoteText = quote;
+      if (quote) deps.audio?.toast();
+    }
     if (quote && poMember) {
       bubble.setPosition(
         poMember.position.x,
@@ -252,7 +261,10 @@ export function createStoryScenes(deps: StoryScenesDeps): StoryScenes {
     if (mode !== lastMode) {
       lastMode = mode;
       burstIndex = 0;
+      lastQuoteText = null;
       bubble.hide();
+      if (mode === 'CELEBRATE') deps.audio?.fanfare();
+      else if (mode === 'FENCE') deps.audio?.pop();
     }
     if (mode === 'CELEBRATE') {
       updateCelebrate(state, time);

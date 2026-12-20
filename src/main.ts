@@ -1,9 +1,9 @@
 /**
  * Точка входа: собирает сцену, состояние, табло, пульт, команду, UI и крутит requestAnimationFrame-цикл (init.md §12).
- * Этапы 1–9: диорама, воксельная ракета «UR», 16 персонажей команды, цикл и LED-табло,
+ * Этапы 1–10: диорама, воксельная ракета «UR», 16 персонажей команды, цикл и LED-табло,
  * пульт на бортике, поломка/починка, сюжетные сцены (праздник у ёлки и покраска забора),
  * финал (отсчёт, осечка, взлёт, салют, конфетти и «HAPPY NEW YEAR 2027»),
- * фоновые события и клики по сцене с пасхалками.
+ * фоновые события, клики по сцене с пасхалками и звук (WebAudio: SFX + чиптюн-мелодия).
  */
 import './styles.css';
 import { createAudio } from './audio';
@@ -49,24 +49,34 @@ view.scene.add(board.group);
 const pult = createPult(
   { camera: view.camera, domElement: view.renderer.domElement },
   {
-    reset: () => store.reset(),
-    speed: () => store.cycleSpeed(),
-    break: () => store.breakRocket(),
+    reset: () => {
+      audio.buttonClick();
+      store.reset();
+    },
+    speed: () => {
+      audio.buttonClick();
+      store.cycleSpeed();
+      if (store.state.mode !== 'RESET' && store.state.speedMultiplier > 1) audio.speedSiren();
+    },
+    break: () => {
+      audio.buttonClick();
+      store.breakRocket();
+    },
     home: () => view.resetHome(),
   },
 );
 view.scene.add(pult.group);
 
 // Поломка и починка: искры, дым, запчасти, чужаки, диагностика и сварка.
-const breakdown = createBreakdown();
+const breakdown = createBreakdown(audio);
 view.scene.add(breakdown.group);
 
 // Сюжетные сцены: праздник у ёлки (вспышка, хлопушки, тост) и волна покраски забора.
-const scenes = createStoryScenes({ fence: diorama.fence, tree: diorama.tree, members: team.members });
+const scenes = createStoryScenes({ fence: diorama.fence, tree: diorama.tree, members: team.members, audio });
 view.scene.add(scenes.group);
 
 // Финал: отсчёт, осечка, взлёт, салют, конфетти и надпись «HAPPY NEW YEAR 2027».
-const finale = createFinale();
+const finale = createFinale(audio);
 view.scene.add(finale.group);
 
 // Фоновые события (этап 9): только в MAKING/REPAIR, прогресс не меняют.
@@ -83,6 +93,7 @@ const events = createEventScheduler({
     onIdeaArrived: () => store.ideaArrived(),
   },
   forceKind: forcedEvent,
+  audio,
 });
 view.scene.add(events.group);
 
@@ -94,6 +105,7 @@ const interactions = createInteractions({
   members: team.members,
   tree: diorama.tree,
   getState: () => store.state,
+  audio,
 });
 view.scene.add(interactions.group);
 
@@ -169,6 +181,7 @@ function frame(now: number): void {
 
   store.update(dt);
   const state = frameState();
+  audio.update(dt, state);
   rocket.update(state);
   team.update(dt, state);
   scenes.update(dt, state, elapsed);

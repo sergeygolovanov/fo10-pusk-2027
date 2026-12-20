@@ -8,6 +8,7 @@
  * - забор: две чередующиеся фразы про показатели; кулер: «Бульк!» и пузырьки.
  */
 import * as THREE from 'three';
+import type { AudioEngine } from './audio';
 import { CLICKS, EVENTS, PALETTE, TEAM_CARDS, type RoleId } from './data';
 import { LAYOUT } from './diorama/layout';
 import type { TreeHandle } from './diorama/tree';
@@ -25,6 +26,8 @@ export interface InteractionDeps {
   readonly members: readonly TeamMember[];
   readonly tree: TreeHandle;
   readonly getState: () => Readonly<GameState>;
+  /** Звук (этап 10): щелчки, «бульк», переливы (если звук включён). */
+  readonly audio?: AudioEngine;
 }
 
 export interface InteractionsView {
@@ -321,6 +324,7 @@ export function createInteractions(deps: InteractionDeps): InteractionsView {
     cardMember = memberIndex;
     cardLife = CLICKS.cardSeconds;
     card.hidden = false;
+    deps.audio?.pop();
   };
 
   const openBacklogCard = (state: Readonly<GameState>): void => {
@@ -363,6 +367,7 @@ export function createInteractions(deps: InteractionDeps): InteractionsView {
     cardMember = -1;
     cardLife = CLICKS.cardSeconds;
     card.hidden = false;
+    deps.audio?.paper();
   };
 
   const projectToScreen = (x: number, y: number, z: number): { sx: number; sy: number; visible: boolean } => {
@@ -425,22 +430,26 @@ export function createInteractions(deps: InteractionDeps): InteractionsView {
         break;
       case 'tree': {
         tree.pulseFlash(CLICKS.treePulseSeconds, CLICKS.treePulseStrength);
+        deps.audio?.sparkle();
         const [sx, sy] = proj(LAYOUT.tree.x, 7.4, LAYOUT.tree.z);
         showToast(CLICKS.tips.tree, sx, sy);
         break;
       }
       case 'moon': {
         spawnStarRain();
+        deps.audio?.chime();
         const [sx, sy] = proj(CLICKS.moonPosition.x, CLICKS.moonPosition.y - 4.5, CLICKS.moonPosition.z);
         showToast(CLICKS.tips.moon, sx, sy);
         break;
       }
       case 'web2': {
+        deps.audio?.pop();
         const [sx, sy] = proj(LAYOUT.web2.x, 2.1, LAYOUT.web2.z);
         showToast(CLICKS.tips.web2, sx, sy);
         break;
       }
       case 'rocket': {
+        deps.audio?.pop();
         const [sx, sy] = proj(pad.x, 11.2, pad.z);
         showToast(CLICKS.tips.rocket, sx, sy);
         break;
@@ -448,12 +457,14 @@ export function createInteractions(deps: InteractionDeps): InteractionsView {
       case 'fence': {
         const phrase = CLICKS.fencePhrases[fenceToggle ? 1 : 0] ?? CLICKS.fencePhrases[0];
         fenceToggle = !fenceToggle;
+        deps.audio?.pop();
         const [sx, sy] = proj(hit.point.x, Math.min(hit.point.y + 1.2, 4.8), hit.point.z);
         showToast(phrase, sx, sy);
         break;
       }
       case 'cooler': {
         spawnBubbles();
+        deps.audio?.bubble();
         const [sx, sy] = proj(coolerX, coolerY + 1.2, coolerZ);
         showToast(CLICKS.tips.cooler, sx, sy);
         break;
@@ -538,6 +549,7 @@ export function createInteractions(deps: InteractionDeps): InteractionsView {
     const picked = pickAt(event.clientX, event.clientY);
     if (picked.blockedByPult || picked.hit?.kind !== 'tree') return;
     tree.jump();
+    deps.audio?.boing();
     const p = projectToScreen(LAYOUT.tree.x, 8.6, LAYOUT.tree.z);
     showToast(CLICKS.tips.treeJump, p.sx, p.sy);
     event.stopPropagation();

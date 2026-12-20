@@ -5,6 +5,7 @@
  * светящаяся надпись «HAPPY NEW YEAR 2027» в небе; танцы и мигание ёлки — в scenes/team.
  */
 import * as THREE from 'three';
+import type { AudioEngine } from './audio';
 import { FINALE, PALETTE } from './data';
 import { LAYOUT, REPAIR_PAD } from './diorama/layout';
 import { createVoxelParticlePool, makeRadialTexture } from './effects';
@@ -113,7 +114,7 @@ function buildTextVoxels(
   return { group, width: total * voxel };
 }
 
-export function createFinale(): FinaleView {
+export function createFinale(audio?: AudioEngine): FinaleView {
   const group = new THREE.Group();
   group.name = 'finale';
   const pad = LAYOUT.repairPad;
@@ -215,6 +216,7 @@ export function createFinale(): FinaleView {
   let flameTimer = 0;
   let misfireDone = false;
   let liftBurstDone = false;
+  let beepDigit = -1;
 
   const spawnSmoke = (x: number, y: number, z: number, scale = 1, vy = 1.6): void => {
     smoke.spawn({
@@ -281,6 +283,7 @@ export function createFinale(): FinaleView {
   };
 
   const burstFirework = (): void => {
+    audio?.firework();
     const sky = FINALE.fireworkSky;
     const cx = rand(sky.minX, sky.maxX);
     const cy = rand(sky.minY, sky.maxY);
@@ -348,10 +351,15 @@ export function createFinale(): FinaleView {
         digit.position.y = FINALE.digitsY + Math.sin(time * 5) * 0.12;
       }
     });
+    if (shown >= 0 && shown !== beepDigit) {
+      beepDigit = shown;
+      audio?.countdownBeep();
+    }
 
     // Осечка: ракета «чихает» дымком.
     if (!misfireDone && t >= FINALE.misfireStart) {
       misfireDone = true;
+      audio?.misfire();
       for (let i = 0; i < FINALE.misfirePuffs; i += 1) {
         spawnSmoke(pad.x + rand(-0.6, 0.6), baseY + rand(0.2, 0.8), pad.z + rand(-0.6, 0.6), 0.8, 0.8);
       }
@@ -361,6 +369,8 @@ export function createFinale(): FinaleView {
     // Взлёт: стартовый залп пламени, затем шлейф дыма и огня.
     if (!liftBurstDone && t >= FINALE.liftStart) {
       liftBurstDone = true;
+      audio?.chord();
+      audio?.launchRoar();
       triggerFlash(pad.x, baseY + 1.2, pad.z, 7.0, 0xffd27a, 0.5);
       spawnFlame(pad.x, baseY + 0.5, pad.z, FINALE.liftoffFlameBurst, 5.5, 1.2);
       for (let i = 0; i < 12; i += 1) {
@@ -454,6 +464,7 @@ export function createFinale(): FinaleView {
       flameTimer = 0;
       misfireDone = false;
       liftBurstDone = false;
+      beepDigit = -1;
     }
     if (mode === 'LAUNCH') {
       tickLaunch(dt, state, time);

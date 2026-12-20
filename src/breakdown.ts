@@ -8,6 +8,7 @@
  * — частицы — воксельные кубики в общих пулах (по одному InstancedMesh на пул).
  */
 import * as THREE from 'three';
+import type { AudioEngine } from './audio';
 import { HAVOC, TIMINGS } from './data';
 import { LAYOUT } from './diorama/layout';
 import { createVoxelParticlePool, makeRadialTexture } from './effects';
@@ -53,7 +54,7 @@ function lerp(a: number, b: number, t: number): number {
   return a + (b - a) * t;
 }
 
-export function createBreakdown(): BreakdownView {
+export function createBreakdown(audio?: AudioEngine): BreakdownView {
   const group = new THREE.Group();
   group.name = 'breakdown';
   const pad = LAYOUT.repairPad;
@@ -194,6 +195,7 @@ export function createBreakdown(): BreakdownView {
   let engineSmokeTimer = 0;
   let hullSparkTimer = 0;
   let weldTimer = 0;
+  let weldSoundTimer = 0;
 
   // --- Спавнеры частиц ---
   const spawnSmoke = (x: number, y: number, z: number, scale = 1): void => {
@@ -460,6 +462,7 @@ export function createBreakdown(): BreakdownView {
       const iz = pad.z + Math.sin(strike.angle) * strike.radius;
       if (!impactDone && breakElapsed >= strike.time) {
         impactDone = true;
+        audio?.hammer();
         startImpactBurst(ix, strike.y, iz, HAVOC.bursts.testerSparks, HAVOC.bursts.testerDebris);
       }
       if (!tailDone && breakElapsed >= strike.secondsBurst) {
@@ -511,6 +514,11 @@ export function createBreakdown(): BreakdownView {
     if (state.progress >= 100) return;
     // Сварка и замена деталей: искры в точках сварки у разработчиков.
     weldTimer += dt;
+    weldSoundTimer += dt;
+    if (weldSoundTimer >= 0.22) {
+      weldSoundTimer = 0;
+      audio?.weld();
+    }
     while (weldTimer >= HAVOC.bursts.weldEvery) {
       weldTimer -= HAVOC.bursts.weldEvery;
       const point = rocketFx.weld[Math.floor(Math.random() * rocketFx.weld.length)] ?? rocketFx.weld[0];
@@ -564,6 +572,8 @@ export function createBreakdown(): BreakdownView {
         engineSmokeTimer = 0;
         hullSparkTimer = 0;
         weldTimer = 0;
+        weldSoundTimer = 0;
+        audio?.crash();
         variant = prev === 'READY' || prev === 'LAUNCH' ? 'crash' : Math.random() < 0.5 ? 'tester' : 'strangers';
         strangers.forEach((stranger, index) => {
           stranger.state = 'hidden';

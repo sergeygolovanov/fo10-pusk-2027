@@ -9,6 +9,7 @@
  * идея прилетела (письмо летит по дуге в BACKLOG, +1 идея).
  */
 import * as THREE from 'three';
+import type { AudioEngine } from './audio';
 import { EVENTS, PALETTE, TIMINGS } from './data';
 import { LAYOUT, REPAIR_PAD } from './diorama/layout';
 import type { OfficeHandle } from './diorama/office';
@@ -37,6 +38,8 @@ export interface EventDeps {
   readonly callbacks: EventCallbacks;
   /** Только для dev-предпросмотра (?event=...): запускать выбранное событие вне очереди. */
   readonly forceKind?: EventKind | null;
+  /** Звук (этап 10): событие озвучивается, если звук включён. */
+  readonly audio?: AudioEngine;
 }
 
 export type EventKind = 'backlog' | 'bosses' | 'marketplace' | 'nozzle' | 'blizzard' | 'idea';
@@ -218,6 +221,7 @@ export function createEventScheduler(deps: EventDeps): EventScheduler {
 
   // --- Запуск конкретных событий ---
   const startBacklogOverflow = (): void => {
+    deps.audio?.paper();
     for (let i = 0; i < 34; i += 1) {
       const angle = rand(0, Math.PI * 2);
       const radius = rand(0.1, 0.9);
@@ -235,6 +239,7 @@ export function createEventScheduler(deps: EventDeps): EventScheduler {
   };
 
   const startNozzle = (): void => {
+    deps.audio?.nozzle();
     // Пламя вырывается из сопла и расходится по снегу.
     for (let i = 0; i < 64; i += 1) {
       const angle = rand(0, Math.PI * 2);
@@ -264,6 +269,7 @@ export function createEventScheduler(deps: EventDeps): EventScheduler {
   };
 
   const startMarketplace = (): void => {
+    deps.audio?.spark();
     const mx = LAYOUT.marketplace.x;
     const mz = LAYOUT.marketplace.z;
     // Стартовый залп: дым и сноп искр с корпуса ракеты.
@@ -290,7 +296,10 @@ export function createEventScheduler(deps: EventDeps): EventScheduler {
     else if (kind === 'nozzle') startNozzle();
     else if (kind === 'marketplace') startMarketplace();
     else if (kind === 'idea') startIdea();
-    else if (kind === 'bosses') bubble.show(EVENTS.texts.bossMumble);
+    else if (kind === 'bosses') {
+      bubble.show(EVENTS.texts.bossMumble);
+      deps.audio?.pop();
+    } else if (kind === 'blizzard') deps.audio?.wind();
   };
 
   const pickNextKind = (): EventKind => {
@@ -350,6 +359,7 @@ export function createEventScheduler(deps: EventDeps): EventScheduler {
       ideaActive = false;
       ideaPaper.visible = false;
       for (let i = 0; i < 14; i += 1) spawnSpark(ideaEnd.x, ideaEnd.y, ideaEnd.z, 2.4, 3.4);
+      deps.audio?.chime();
       deps.callbacks.onIdeaArrived();
     }
   };
@@ -370,6 +380,7 @@ export function createEventScheduler(deps: EventDeps): EventScheduler {
       sparkTimer += dt;
       while (sparkTimer >= EVENTS.marketplaceSparkEvery) {
         sparkTimer -= EVENTS.marketplaceSparkEvery;
+        if (Math.random() < 0.22) deps.audio?.spark();
         const angle = rand(0, Math.PI * 2);
         const speed = rand(1.6, 4.2);
         sparks.spawn({

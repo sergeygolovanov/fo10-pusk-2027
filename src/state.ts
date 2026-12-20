@@ -1,7 +1,12 @@
 /**
  * Состояние цикла: единственный источник правды (init.md §9.1).
  * Рендер и UI только читают состояние и подписываются на изменения.
+ *
+ * Цикл: RESET → MAKING → (55%) CELEBRATE → MAKING → (75%) FENCE → MAKING →
+ * (100%) BREAK → REPAIR → READY → LAUNCH → RESET → …
+ * Сцены CELEBRATE и FENCE идут в реальном времени, прогресс в них замирает.
  */
+import { IDEAS, TIMINGS } from './data';
 
 export type CycleMode =
   | 'MAKING'
@@ -49,13 +54,26 @@ export function createInitialState(): GameState {
 
 export type GameListener = (state: Readonly<GameState>) => void;
 
+/** Темп изготовления: 0 → 100% за makingSeconds (~2,2%/с). */
+const MAKING_RATE = 100 / TIMINGS.makingSeconds;
+/** Темп починки: с 50% до 100% за repairSeconds (~2,5%/с). */
+const REPAIR_RATE = TIMINGS.breakPenalty / TIMINGS.repairSeconds;
+/** Полная длительность запуска: отсчёт, взлёт, салют и пауза перед сбросом. */
+const LAUNCH_TOTAL = TIMINGS.launchSeconds + TIMINGS.afterLaunchSeconds;
+
 /**
- * Хранилище состояния с подписчиками.
- * Заготовка: переходы, таймеры и сцены добавляются на этапе 4.
+ * Машина состояний цикла с подписчиками.
+ * Публичные команды пульта: cycleSpeed() (УСКОРИТЬ), breakRocket() (СЛОМАТЬ), reset() (СБРОС).
  */
 export class GameStore {
   #state: GameState = createInitialState();
   readonly #listeners = new Set<GameListener>();
+  /** Режим производства, в который вернётся сцена CELEBRATE/FENCE. */
+  #resumeMode: 'MAKING' | 'REPAIR' = 'MAKING';
+  /** Накопленный прогресс для следующей идеи аналитиков. */
+  #ideaProgress = 0;
+  /** Прогресс на старте RESET — от него ракета рассыпается к нулю. */
+  #resetFrom = 0;
 
   get state(): Readonly<GameState> {
     return this.#state;
@@ -68,14 +86,166 @@ export class GameStore {
     };
   }
 
-  /** Продвинуть цикл на dt секунд (этап 4). */
-  update(_dt: number): void {
-    // TODO(этап 4): MAKING → CELEBRATE (55%) → FENCE (75%) → BREAK → REPAIR → READY → LAUNCH → RESET.
+  /** Продвинуть цикл на dt секунд. */
+  update(dt: number): void {
+    if (!(dt > 0)) return;
+    const s = this.#state;
+    const modeTime = s.modeTime + dt;
+    switch (s.mode) {
+      case 'MAKING':
+      case 'REPAIR':
+        this.#tickProduction(dt);
+        return;
+      case 'CELEBRATE':
+        if (modeTime >= TIMINGS.celebrateSeconds) {
+          this.#set({ ...s, mode: this.#resumeMode, modeTime: 0 });
+        } else {
+          this.#set({ ...s, modeTime });
+        }
+        return;
+      case 'FENCE':
+        if (modeTime >= TIMINGS.fenceSeconds) {
+          // Забор покрашен — возвращаемся к прерванному производству.
+          this.#set({ ...s, mode: this.#resumeMode, modeTime: 0, fencePainted: true });
+        } else {
+          this.#set({ ...s, modeTime });
+        }
+        return;
+      case 'BREAK':
+        if (modeTime >= TIMINGS.breakSeconds) {
+          this.#set({ ...s, mode: 'REPAIR', modeTime: 0 });
+        } else {
+          this.#set({ ...s, modeTime });
+        }
+        return;
+      case 'READY':
+        if (modeTime >= TIMINGS.readySeconds) {
+          this.#set({ ...s, mode: 'LAUNCH', modeTime: 0 });
+        } else {
+          this.#set({ ...s, modeTime });
+        }
+        return;
+      case 'LAUNCH':
+        if (modeTime >= LAUNCH_TOTAL) {
+          this.reset();
+        } else {
+          this.#set({ ...s, modeTime });
+        }
+        return;
+      case 'RESET': {
+        const t = Math.min(1, modeTime / TIMINGS.resetSeconds);
+        if (modeTime >= TIMINGS.resetSeconds) {
+          this.#ideaProgress = 0;
+          this.#set({ ...s, mode: 'MAKING', modeTime: 0, progress: 0 });
+        } else {
+          this.#set({ ...s, modeTime, progress: Math.max(0, this.#resetFrom * (1 - t)) });
+        }
+        return;
+      }
+    }
   }
 
-  /** СБРОС: всё на стартовые условия, флаги сцен и счётчики обнуляются. */
+  /** УСКОРИТЬ: множитель производства ×1 → ×2 → ×4 → ×1. В СБРОСЕ не действует. */
+  cycleSpeed(): void {
+    const s = this.#state;
+    if (s.mode === 'RESET') return;
+    const list: readonly number[] = TIMINGS.speedMultipliers;
+    const index = list.indexOf(s.speedMultiplier);
+    const next = list[(index + 1) % list.length] ?? 1;
+    this.#set({ ...s, speedMultiplier: next });
+  }
+
+  /**
+   * СЛОМАТЬ: прогресс −50 пунктов (не ниже 5%), запускает BREAK → REPAIR.
+   * В CELEBRATE/FENCE прерывает сцену (забор остаётся серым), в READY/LAUNCH отменяет запуск.
+   * В СБРОСЕ и уже идущей ПОЛОМКЕ не действует.
+   */
+  breakRocket(): void {
+    const s = this.#state;
+    if (s.mode === 'RESET' || s.mode === 'BREAK') return;
+    this.#enterBreak(s);
+  }
+
+  /** СБРОС: всё на стартовые условия; прогресс плавно рассыпается к нулю за resetSeconds. */
   reset(): void {
-    this.#set(createInitialState());
+    const s = this.#state;
+    this.#resetFrom = s.progress;
+    this.#ideaProgress = 0;
+    this.#set({
+      ...s,
+      mode: 'RESET',
+      modeTime: 0,
+      speedMultiplier: 1,
+      celebrateDone: false,
+      fenceDone: false,
+      fencePainted: false,
+      counters: { ideas: 0, failedTests: 0 },
+    });
+  }
+
+  /** Производство: рост прогресса, счётчик идей, сцены на 55% и 75%, финал на 100%. */
+  #tickProduction(dt: number): void {
+    const s = this.#state;
+    const mode = s.mode === 'REPAIR' ? 'REPAIR' : 'MAKING';
+    const modeTime = s.modeTime + dt;
+    // Диагностика в начале починки: прогресс стоит.
+    if (mode === 'REPAIR' && modeTime < TIMINGS.diagnosticsSeconds) {
+      this.#set({ ...s, modeTime });
+      return;
+    }
+    const rate = mode === 'MAKING' ? MAKING_RATE : REPAIR_RATE;
+    const nextProgress = Math.min(100, s.progress + rate * s.speedMultiplier * dt);
+
+    // Идеи аналитиков: +1 за каждые stepPercent прогресса; полный BACKLOG обнуляет счётчик.
+    let ideas = s.counters.ideas;
+    this.#ideaProgress += nextProgress - s.progress;
+    while (this.#ideaProgress >= IDEAS.stepPercent) {
+      this.#ideaProgress -= IDEAS.stepPercent;
+      ideas += 1;
+      if (ideas >= IDEAS.backlogCapacity) ideas = 0;
+    }
+
+    const next: GameState = {
+      ...s,
+      mode,
+      modeTime,
+      progress: nextProgress,
+      counters: { ...s.counters, ideas },
+    };
+
+    // Сюжетные сцены срабатывают один раз за цикл при пересечении порога.
+    if (!next.celebrateDone && nextProgress >= TIMINGS.celebrateAt) {
+      this.#resumeMode = mode;
+      this.#set({ ...next, mode: 'CELEBRATE', modeTime: 0, celebrateDone: true });
+      return;
+    }
+    if (!next.fenceDone && nextProgress >= TIMINGS.fenceAt) {
+      this.#resumeMode = mode;
+      this.#set({ ...next, mode: 'FENCE', modeTime: 0, fenceDone: true });
+      return;
+    }
+    if (nextProgress >= 100) {
+      if (mode === 'MAKING') {
+        // Скриптовый кризис на 100%: поломка и починка.
+        this.#enterBreak(next);
+      } else {
+        this.#set({ ...next, mode: 'READY', modeTime: 0 });
+      }
+      return;
+    }
+    this.#set(next);
+  }
+
+  /** Вход в BREAK из любого режима: −50 пунктов прогресса (не ниже 5%) и +1 упавший тест. */
+  #enterBreak(base: GameState): void {
+    const progress = Math.max(TIMINGS.minProgress, base.progress - TIMINGS.breakPenalty);
+    this.#set({
+      ...base,
+      mode: 'BREAK',
+      modeTime: 0,
+      progress,
+      counters: { ...base.counters, failedTests: base.counters.failedTests + 1 },
+    });
   }
 
   #set(next: GameState): void {

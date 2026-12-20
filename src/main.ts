@@ -1,9 +1,10 @@
 /**
- * Точка входа: собирает сцену, состояние, команду, UI и крутит requestAnimationFrame-цикл (init.md §12).
- * Этапы 1–3: диорама, воксельная ракета «UR» с показом по прогрессу и 16 персонажей команды.
+ * Точка входа: собирает сцену, состояние, табло, команду, UI и крутит requestAnimationFrame-цикл (init.md §12).
+ * Этапы 1–4: диорама, воксельная ракета «UR», 16 персонажей команды, цикл и LED-табло процесса.
  */
 import './styles.css';
 import { createAudio } from './audio';
+import { createBoard } from './board';
 import { createSnow } from './effects';
 import { createDiorama } from './props';
 import { createRocket } from './rocket';
@@ -32,10 +33,13 @@ view.scene.add(rocket.group);
 const team = createTeam();
 view.scene.add(team.group);
 
+const board = createBoard();
+view.scene.add(board.group);
+
 const snow = createSnow();
 view.scene.add(snow.points);
 
-// TODO(этап 4): предпросмотр прогресса и фазы в dev-режиме — ?progress=67&mode=CELEBRATE (в прод-сборку не попадает).
+// TODO(этап 5): предпросмотр фазы, прогресса и скорости в dev-режиме — ?progress=67&mode=CELEBRATE&speed=2 (в прод-сборку не попадает).
 const params = import.meta.env.DEV ? new URLSearchParams(window.location.search) : null;
 const MODES: readonly CycleMode[] = [
   'MAKING',
@@ -57,15 +61,22 @@ const previewMode = ((): CycleMode | null => {
   const raw = params?.get('mode');
   return raw && (MODES as readonly string[]).includes(raw) ? (raw as CycleMode) : null;
 })();
+const previewSpeed = ((): number | null => {
+  const raw = params?.get('speed');
+  if (raw === null || raw === undefined) return null;
+  const value = Number(raw);
+  return value === 2 || value === 4 ? value : null;
+})();
 
 /** Состояние для рендера: в dev-режиме поверх него можно наложить предпросмотр. */
 function frameState(): Readonly<GameState> {
   const base = store.state;
-  if (previewProgress === null && previewMode === null) return base;
+  if (previewProgress === null && previewMode === null && previewSpeed === null) return base;
   return {
     ...base,
     mode: previewMode ?? base.mode,
     progress: previewProgress ?? base.progress,
+    speedMultiplier: previewSpeed ?? base.speedMultiplier,
   };
 }
 
@@ -79,8 +90,10 @@ function frame(now: number): void {
 
   store.update(dt);
   const state = frameState();
+  diorama.fence.setPainted(state.fencePainted);
   rocket.update(state);
   team.update(dt, state);
+  board.update(state, elapsed);
   snow.update(dt, elapsed);
   view.render();
 

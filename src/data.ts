@@ -63,7 +63,7 @@ export const TIMINGS = {
   /** Пауза после салюта перед автосбросом. */
   afterLaunchSeconds: 10,
   resetSeconds: 2.5,
-  /** Поломка: −50% от текущего прогресса, но не ниже minProgress. */
+  /** Поломка: минус 50 процентных пунктов (не ниже minProgress): 100% → 50%, 20% → 5%. */
   breakPenalty: 50,
   minProgress: 5,
   /** Множители кнопки «УСКОРИТЬ». */
@@ -113,6 +113,79 @@ export const PALETTE = {
 export const TEXTS = {
   title: 'FO10 · С Новым 2027 годом',
   hint: 'Крути мышкой · Нажимай кнопки на пульте',
+} as const;
+
+/**
+ * Счётчики на табло (init.md §8.2): «Идей» растёт за каждое письмо аналитиков
+ * (+1 идея за каждые stepPercent прогресса), при переполнении ящика BACKLOG
+ * сбрасывается в 0. «Дней до НГ» — константа-шутка.
+ */
+export const IDEAS = {
+  stepPercent: 4,
+  backlogCapacity: 24,
+} as const;
+
+/** LED-табло процесса (init.md §8.2, §9.3): размеры CanvasTexture, цвета, тексты и этапы. */
+export const BOARD = {
+  textureWidth: 1024,
+  textureHeight: 512,
+  /** Как часто перерисовывать CanvasTexture (сек): прогресс и мигание. */
+  redrawInterval: 0.08,
+  font: 'system-ui, "Segoe UI", Arial, sans-serif',
+  colors: {
+    background: '#071426',
+    panel: '#0c1e36',
+    scanline: 'rgba(120,180,255,0.05)',
+    border: '#2f5a80',
+    barBack: '#142b48',
+    barEdge: '#3a6890',
+    text: '#eef4ff',
+    dim: '#8195b5',
+    done: '#7ee08a',
+    active: '#ffd166',
+    percent: '#ffffff',
+  },
+  /** Заголовок, цвет и строка-статус для каждого режима цикла. */
+  modes: {
+    MAKING: { title: 'ИЗГОТОВЛЕНИЕ', color: '#7ee08a', note: 'Сборка идёт полным ходом' },
+    CELEBRATE: { title: 'ПРАЗДНИК 🎄', color: '#ff9ecb', note: 'Работа стоит — тост PO' },
+    FENCE: { title: 'ПОКРАСКА ЗАБОРА', color: '#c39bff', note: 'Работа стоит — красим забор' },
+    BREAK: { title: 'ПОЛОМКА', color: '#ff5d5d', note: 'Авария на площадке!' },
+    REPAIR: { title: 'ПОЧИНКА', color: '#ffd166', note: 'Чиним ракету' },
+    READY: { title: 'ГОТОВО', color: '#5fe3d3', note: '100% — можно запускать' },
+    LAUNCH: { title: 'ЗАПУСК', color: '#ffd166', note: 'С Новым 2027 годом!' },
+    RESET: { title: 'СБРОС', color: '#a9b3c9', note: 'Возврат на старт…' },
+  },
+  /** Этапы изготовления по абсолютному прогрессу (init.md §9.3). */
+  stagesMaking: [
+    { label: 'Каркас', from: 0 },
+    { label: 'Обшивка', from: 20 },
+    { label: 'Двигатели', from: 45 },
+    { label: 'Покраска', from: 65 },
+    { label: 'Приёмка', from: 85 },
+  ],
+  /** Этапы починки: сначала диагностика (по modeTime), дальше по прогрессу. */
+  diagnosticLabel: 'Диагностика',
+  stagesRepair: [
+    { label: 'Сварка и замена деталей', from: 0 },
+    { label: 'Покраска', from: 65 },
+    { label: 'Приёмка', from: 85 },
+  ],
+  counters: {
+    ideas: 'Идей',
+    testsFailed: 'Тестов упало',
+    daysLeft: 'До НГ: 11 дн.',
+  },
+  pauseLabel: 'пауза',
+  speedBadge: '×',
+  speedSign: {
+    text: 'УСКОРЯЕМСЯ',
+    width: 384,
+    height: 128,
+    offColor: '#3a4459',
+    onColor: '#ffd166',
+    ink: '#1c2233',
+  },
 } as const;
 
 /** Надписи на объектах диорамы (init.md §5, §10). Только здесь — в логике строк нет. */

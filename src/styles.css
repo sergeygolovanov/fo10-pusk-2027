@@ -1,0 +1,112 @@
+:root {
+  color-scheme: dark;
+  --hud-text: #eef3ff;
+  --hud-muted: #a9b6d3;
+  --hud-bg: rgba(10, 16, 32, 0.55);
+  --hud-border: rgba(160, 185, 255, 0.18);
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: #0d1424;
+  color: var(--hud-text);
+}
+
+#app {
+  position: fixed;
+  inset: 0;
+}
+
+#scene {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+
+#overlay {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  padding: clamp(12px, 2vw, 24px);
+  pointer-events: none;
+}
+
+.hud--title {
+  grid-row: 1;
+  justify-self: start;
+  max-width: min(70vw, 520px);
+}
+
+.hud--title h1 {
+  margin: 0 0 4px;
+  font-size: clamp(18px, 2.2vw, 28px);
+  letter-spacing: 0.02em;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.5);
+}
+
+.hud--title p {
+  margin: 0;
+  font-size: clamp(12px, 1.2vw, 15px);
+  color: var(--hud-muted);
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.5);
+}
+
+.hud--actions {
+  position: absolute;
+  top: clamp(12px, 2vw, 24px);
+  right: clamp(12px, 2vw, 24px);
+}
+
+.sound-toggle {
+  pointer-events: auto;
+  padding: 8px 14px;
+  border: 1px solid var(--hud-border);
+  border-radius: 999px;
+  background: var(--hud-bg);
+  color: var(--hud-text);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+  backdrop-filter: blur(6px);
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.sound-toggle:hover,
+.sound-toggle:focus-visible {
+  background: rgba(30, 44, 80, 0.75);
+  border-color: rgba(190, 210, 255, 0.45);
+  outline: none;
+}
+
+.hud--keys {
+  grid-row: 3;
+  justify-self: start;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  font-size: 12px;
+  color: var(--hud-muted);
+}
+
+.hud--keys kbd {
+  display: inline-block;
+  min-width: 1.6em;
+  margin-right: 4px;
+  padding: 1px 5px;
+  border: 1px solid var(--hud-border);
+  border-radius: 5px;
+  background: var(--hud-bg);
+  color: var(--hud-text);
+  font: inherit;
+  text-align: center;
+}

@@ -1,0 +1,31 @@
+/**
+ * Минимальный HTML-оверлей (init.md §8.4): заголовок, кнопка звука, легенда клавиш.
+ * Карточка персонажа добавится на этапе 3.
+ */
+import type { AudioEngine } from './audio';
+import { TEXTS } from './data';
+
+export function createUi(root: HTMLElement, audio: AudioEngine): void {
+  root.innerHTML = `
+    <header class="hud hud--title">
+      <h1>${TEXTS.title}</h1>
+      <p>${TEXTS.hint}</p>
+    </header>
+    <div class="hud hud--actions">
+      <button type="button" class="sound-toggle" aria-pressed="false">🔇 Звук</button>
+    </div>
+    <footer class="hud hud--keys" aria-label="Горячие клавиши">
+      <span><kbd>1</kbd> Сброс</span>
+      <span><kbd>2</kbd> Ускорить</span>
+      <span><kbd>3</kbd> Сломать</span>
+      <span><kbd>0</kbd> Камера</span>
+    </footer>
+  `;
+
+  const button = root.querySelector<HTMLButtonElement>('.sound-toggle');
+  button?.addEventListener('click', () => {
+    const on = audio.toggle();
+    button.setAttribute('aria-pressed', String(on));
+    button.textContent = on ? '🔊 Звук' : '🔇 Звук';
+  });
+}

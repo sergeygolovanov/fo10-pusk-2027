@@ -1,0 +1,24 @@
+{
+  "name": "fo10-pusk-2027",
+  "private": true,
+  "version": "0.1.0",
+  "description": "FO10 · «Пуск 2027» — интерактивная воксельная диорама-открытка к Новому 2027 году",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.187.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.4"
+  }
+}

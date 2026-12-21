@@ -37,6 +37,8 @@ export interface InteractionDeps {
   readonly getState: () => Readonly<GameState>;
   /** Звук (этап 10): щелчки, «бульк», переливы (если звук включён). */
   readonly audio?: AudioEngine;
+  /** Клик по персонажу: он говорит случайную фразу своей роли (sayings.say). */
+  readonly onMemberClick?: (memberIndex: number) => void;
 }
 
 export interface InteractionsView {
@@ -348,6 +350,8 @@ export function createInteractions(deps: InteractionDeps): InteractionsView {
     cardLife = CLICKS.cardSeconds;
     card.hidden = false;
     deps.audio?.pop();
+    // Кликнутый персонаж сразу говорит случайную фразу своей роли.
+    deps.onMemberClick?.(memberIndex);
   };
 
   const openBacklogCard = (state: Readonly<GameState>): void => {
@@ -404,20 +408,33 @@ export function createInteractions(deps: InteractionDeps): InteractionsView {
 
   const updateCardPosition = (): void => {
     if (cardMode === 'none') return;
-    let worldX: number = LAYOUT.backlog.x;
-    let worldY = 3.1;
-    let worldZ: number = LAYOUT.backlog.z;
     if (cardMode === 'member') {
       const member = members[cardMember];
       if (!member) {
         hideCard();
         return;
       }
-      worldX = member.position.x;
-      worldY = member.position.y + 3.6;
-      worldZ = member.position.z;
+      // Карточка персонажа — сбоку от него, чтобы не перекрывать облачко с репликой над головой.
+      const { sx, sy, visible } = projectToScreen(member.position.x, member.position.y + 2.1, member.position.z);
+      if (!visible) {
+        card.style.visibility = 'hidden';
+        return;
+      }
+      card.style.visibility = 'visible';
+      const margin = 10;
+      const gap = 34;
+      const width = card.offsetWidth || 300;
+      const height = card.offsetHeight || 150;
+      let left = sx + gap;
+      if (left + width > window.innerWidth - margin) left = sx - width - gap;
+      left = Math.min(Math.max(margin, left), window.innerWidth - width - margin);
+      const top = Math.min(Math.max(margin, sy - height * 0.55), window.innerHeight - height - margin);
+      card.style.left = `${left}px`;
+      card.style.top = `${top}px`;
+      return;
     }
-    const { sx, sy, visible } = projectToScreen(worldX, worldY, worldZ);
+    // Карточка BACKLOG — над ящиком.
+    const { sx, sy, visible } = projectToScreen(LAYOUT.backlog.x, 3.1, LAYOUT.backlog.z);
     if (!visible) {
       card.style.visibility = 'hidden';
       return;

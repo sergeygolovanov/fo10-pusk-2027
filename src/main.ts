@@ -114,6 +114,7 @@ const interactions = createInteractions({
   tree: diorama.tree,
   getState: () => store.state,
   audio,
+  onMemberClick: (memberIndex) => sayings.say(memberIndex),
 });
 view.scene.add(interactions.group);
 

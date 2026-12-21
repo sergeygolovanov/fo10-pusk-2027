@@ -1,7 +1,8 @@
 /**
- * Болтовня персонажей за работой (вариант A): только в MAKING и REPAIR, раз в 8–14 с
- * случайный герой получает облачко с фразой своей роли (наборы — SAYINGS в data.ts).
- * В сюжетных фазах, финале и RESET персонажи молчат; тексты не повторяются подряд.
+ * Болтовня персонажей (вариант A + реплика по клику):
+ * — в MAKING и REPAIR раз в 8–14 с случайный герой получает облачко с фразой своей роли;
+ * — по клику на персонажа он сразу говорит случайную фразу своей роли в любом режиме.
+ * Наборы фраз — SAYINGS в data.ts; фразы роли не повторяются подряд.
  */
 import * as THREE from 'three';
 import { SAYINGS, type RoleId } from './data';
@@ -15,6 +16,8 @@ export interface SayingsDeps {
 
 export interface SayingsView {
   readonly group: THREE.Group;
+  /** Заставить персонажа memberIndex сказать случайную фразу его роли (клик по персонажу). */
+  say(memberIndex: number): void;
   update(dt: number, state: Readonly<GameState>): void;
   dispose(): void;
 }
@@ -23,6 +26,8 @@ interface ActiveBubble {
   readonly bubble: SpeechBubble;
   memberIndex: number;
   life: number;
+  /** Реплика по клику: доживает свой срок даже в сюжетных фазах. */
+  readonly byClick: boolean;
 }
 
 function rand(min: number, max: number): number {
@@ -69,12 +74,42 @@ export function createSayings(deps: SayingsDeps): SayingsView {
     return phrase;
   };
 
+  /** Берёт свободное облачко; если все заняты — освобождает то, что скоро погаснет. */
+  const acquireBubble = (): SpeechBubble | null => {
+    const busy = new Set(active.map((item) => item.bubble));
+    const free = pool.find((bubble) => !busy.has(bubble));
+    if (free) return free;
+    let victimIdx = -1;
+    let minLife = Number.POSITIVE_INFINITY;
+    active.forEach((item, index) => {
+      if (item.life < minLife) {
+        minLife = item.life;
+        victimIdx = index;
+      }
+    });
+    const victim = victimIdx >= 0 ? active[victimIdx] : undefined;
+    if (!victim) return null;
+    victim.bubble.hide();
+    active.splice(victimIdx, 1);
+    return victim.bubble;
+  };
+
+  const startBubble = (memberIndex: number, byClick: boolean): void => {
+    const member = members[memberIndex];
+    if (!member) return;
+    const bubble = acquireBubble();
+    if (!bubble) return;
+    const phrase = pickPhrase(member.role);
+    if (!phrase) return;
+    bubble.show(phrase);
+    bubble.setPosition(member.position.x, member.position.y + SAYINGS.aboveHead, member.position.z);
+    bubble.update(0);
+    active.push({ bubble, memberIndex, life: SAYINGS.bubbleSeconds, byClick });
+    lastSpeaker = memberIndex;
+  };
+
   const speak = (): void => {
     if (members.length === 0) return;
-    const busyBubbles = new Set(active.map((item) => item.bubble));
-    const freeBubble = pool.find((bubble) => !busyBubbles.has(bubble));
-    if (!freeBubble) return;
-
     // Случайный персонаж, который ещё не говорит; по возможности — не тот же, кто прошлым.
     const busyMembers = new Set(active.map((item) => item.memberIndex));
     const candidates: number[] = [];
@@ -88,25 +123,21 @@ export function createSayings(deps: SayingsDeps): SayingsView {
     }
     if (candidates.length === 0) return;
     const memberIndex = candidates[Math.floor(Math.random() * candidates.length)] ?? 0;
-    const member = members[memberIndex];
-    if (!member) return;
-    const phrase = pickPhrase(member.role);
-    if (!phrase) return;
-
-    freeBubble.show(phrase);
-    freeBubble.setPosition(member.position.x, member.position.y + SAYINGS.aboveHead, member.position.z);
-    freeBubble.update(0);
-    active.push({ bubble: freeBubble, memberIndex, life: SAYINGS.bubbleSeconds });
-    lastSpeaker = memberIndex;
+    startBubble(memberIndex, false);
   };
 
   const update = (dt: number, state: Readonly<GameState>): void => {
     const production = state.mode === 'MAKING' || state.mode === 'REPAIR';
     if (!production) {
-      // В сюжетных сценах, финале и сбросе персонажи молчат; после возврата — снова пауза.
-      if (active.length > 0) hideAll();
+      // В сюжетных фазах автоболтовня молчит; реплики по клику доживают свой срок.
+      for (let i = active.length - 1; i >= 0; i -= 1) {
+        const item = active[i];
+        if (item && !item.byClick) {
+          item.bubble.hide();
+          active.splice(i, 1);
+        }
+      }
       timer = randomCooldown();
-      return;
     }
 
     // Таймеры активных облачков и слежение за говорящими.
@@ -125,10 +156,12 @@ export function createSayings(deps: SayingsDeps): SayingsView {
       }
     }
 
-    timer -= dt;
-    if (timer <= 0) {
-      speak();
-      timer = randomCooldown();
+    if (production) {
+      timer -= dt;
+      if (timer <= 0) {
+        speak();
+        timer = randomCooldown();
+      }
     }
 
     for (const bubble of pool) bubble.update(dt);
@@ -136,6 +169,9 @@ export function createSayings(deps: SayingsDeps): SayingsView {
 
   return {
     group,
+    say(memberIndex: number): void {
+      startBubble(memberIndex, true);
+    },
     update,
     dispose(): void {
       hideAll();

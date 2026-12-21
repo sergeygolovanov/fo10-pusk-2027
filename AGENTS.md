@@ -60,7 +60,8 @@ init.md          — концепт и все решения (источник �
 index.html       — разметка: #scene (canvas) + #overlay (HUD)
 public/          — только favicon.svg
 .github/
-  workflows/deploy.yml — сборка и деплой на GitHub Pages (push в main → npm ci, typecheck, build, dist/)
+  workflows/deploy.yml — сборка и деплой на GitHub Pages (push в main → npm ci, typecheck, build, dist/;
+                         Node 24: checkout@v7, setup-node@v7, configure-pages@v6, upload-pages-artifact@v5, deploy-pages@v5)
 src/
   main.ts        — сборка модулей и requestAnimationFrame-цикл
   intro.ts       — заставка при каждом запуске: размытая сцена, текст-вступление (INTRO), пропуск и автоскрытие
@@ -196,7 +197,7 @@ scripts/
 ## Деплой
 
 - Сайт: **https://sergeygolovanov.github.io/fo10-pusk-2027/** (репозиторий `sergeygolovanov/fo10-pusk-2027`).
-- Публикация — GitHub Actions (`.github/workflows/deploy.yml`): каждый push в `main` → `npm ci` → `npm run typecheck` → `npm run build` → выкладка `dist/` как Pages-артефакта. `dist/` в репозиторий не коммитится.
+- Публикация — GitHub Actions (`.github/workflows/deploy.yml`): каждый push в `main` → `npm ci` → `npm run typecheck` → `npm run build` → выкладка `dist/` как Pages-артефакта. `dist/` в репозиторий не коммитится. Рантайм экшенов — Node 24 (`checkout@v7`, `setup-node@v7` с `node-version: 24`, `configure-pages@v6`, `upload-pages-artifact@v5`, `deploy-pages@v5`); не откатывай их на старые majors — GitHub ругается на deprecated Node 20.
 - Источник Pages включается один раз вручную: **Settings → Pages → Source: GitHub Actions**. Для повторного запуска — Actions → Deploy to GitHub Pages → Run workflow (`workflow_dispatch`).
 - Сайт живёт в подпапке `/fo10-pusk-2027/`, поэтому все пути в `index.html` относительные (`./assets/…`, `./favicon.svg`) и `base: './'` в `vite.config.ts` трогать нельзя.
 - Однофайловая сборка для друзей остаётся: `npm run build:single` → `dist/fo10-pusk-2027.html`.

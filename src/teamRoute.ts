@@ -51,8 +51,8 @@ const NODES: readonly GraphNode[] = [
   { id: 'corridor', x: 0.2, z: 15.2 },
   { id: 'drop', x: TEAM_SPOTS.backlogDrop.x, z: TEAM_SPOTS.backlogDrop.z },
   { id: 'backlogLeft', x: -6.4, z: 15.2 },
-  { id: 'frontLeft', x: -10.2, z: 12.6 },
-  { id: 'leftLane', x: -10.2, z: 7.8 },
+  { id: 'frontLeft', x: -9.2, z: 13.6 },
+  { id: 'leftLane', x: -8.8, z: 7.4 },
   { id: 'scrap', x: -14.6, z: 1.2 },
   { id: 'padFront', x: 0.9, z: 0.4 },
   { id: 'behindRight', x: 1.6, z: -6.2 },
@@ -99,9 +99,9 @@ const OBSTACLES: readonly Obstacle[] = [
   { kind: 'rect', minX: -5.52, maxX: -2.08, minZ: 10.68, maxZ: 14.12 },
   // Свалка запчастей.
   { kind: 'rect', minX: -17.9, maxX: -11.5, minZ: 2.1, maxZ: 7.5 },
-  // Ракета «marketplace» в левом ближнем углу (крупнее прежней) и луноход «tariff» рядом с ней.
+  // Ракета «marketplace» в левом ближнем углу (крупнее прежней) и увеличенный луноход «tariff» правее неё.
   { kind: 'circle', x: LAYOUT.marketplace.x, z: LAYOUT.marketplace.z, r: 2.6 },
-  { kind: 'circle', x: LAYOUT.tariff.x, z: LAYOUT.tariff.z, r: 1.75 },
+  { kind: 'circle', x: LAYOUT.tariff.x, z: LAYOUT.tariff.z, r: 2.7 },
   // Бочки у площадки.
   { kind: 'rect', minX: -2.3, maxX: 0.86, minZ: 2.5, maxZ: 5.42 },
 ];

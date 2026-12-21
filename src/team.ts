@@ -131,7 +131,7 @@ const ANALYST_HOMES: readonly { x: number; z: number }[] = [
   { x: -6.8, z: 9.8 },
   { x: -1.2, z: 11.2 },
   { x: 1.2, z: 8.4 },
-  { x: -9.0, z: 8.6 },
+  { x: -8.1, z: 8.0 },
   { x: 6.2, z: 8.6 },
   { x: -5.2, z: 16.4 },
 ];

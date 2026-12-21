@@ -11,6 +11,7 @@ import * as THREE from 'three';
 import type { AudioEngine } from './audio';
 import { CLICKS, EVENTS, PALETTE, TEAM_CARDS, type RoleId } from './data';
 import { LAYOUT } from './diorama/layout';
+import type { MarketplaceHandle } from './diorama/scrap';
 import type { TreeHandle } from './diorama/tree';
 import { createVoxelParticlePool } from './effects';
 import type { GameState } from './state';
@@ -25,7 +26,8 @@ export type PickKind =
   | 'rocket'
   | 'fence'
   | 'cooler'
-  | 'sound';
+  | 'sound'
+  | 'market';
 
 export interface InteractionDeps {
   readonly camera: THREE.PerspectiveCamera;
@@ -39,6 +41,8 @@ export interface InteractionDeps {
   readonly audio?: AudioEngine;
   /** Клик по персонажу: он говорит случайную фразу своей роли (sayings.say). */
   readonly onMemberClick?: (memberIndex: number) => void;
+  /** Ракета «marketplace»: кнопка «БАХ!» рассыпает её на кубики и собирает обратно. */
+  readonly marketplace?: MarketplaceHandle;
 }
 
 export interface InteractionsView {
@@ -148,6 +152,17 @@ export function createInteractions(deps: InteractionDeps): InteractionsView {
     soundSpot.x + Math.sin(soundSpot.yaw) * 0.22,
     soundSpot.y + 0.4,
     soundSpot.z + Math.cos(soundSpot.yaw) * 0.22,
+  );
+  // Кнопка «БАХ!» у ракеты «marketplace»: рассыпает её на кубики.
+  const marketSpot = LAYOUT.marketButton;
+  boxProxy(
+    'market',
+    1.2,
+    1.1,
+    0.9,
+    marketSpot.x + Math.sin(marketSpot.yaw) * 0.32,
+    marketSpot.y + 0.56,
+    marketSpot.z + Math.cos(marketSpot.yaw) * 0.32,
   );
 
   // -------------------------------------------------------------------------
@@ -279,6 +294,12 @@ export function createInteractions(deps: InteractionDeps): InteractionsView {
         return CLICKS.hover.cooler;
       case 'sound':
         return deps.audio?.enabled ? CLICKS.sound.hoverOn : CLICKS.sound.hoverOff;
+      case 'market': {
+        const phase = deps.marketplace?.phase() ?? 'intact';
+        if (phase === 'intact') return CLICKS.market.hoverCollapse;
+        if (phase === 'collapsed') return CLICKS.market.hoverCollect;
+        return CLICKS.market.hoverBusy;
+      }
       case 'moon':
         return null;
     }
@@ -313,6 +334,21 @@ export function createInteractions(deps: InteractionDeps): InteractionsView {
   let cardMode: CardMode = 'none';
   let cardMember = -1;
   let cardLife = 0;
+  /** Последняя шутка роли — чтобы при повторном открытии карточки не повторяться. */
+  const lastJokeByRole = new Map<RoleId, string>();
+
+  const pickJoke = (role: RoleId): string => {
+    const list: readonly string[] = TEAM_CARDS.jokes[role];
+    if (list.length === 0) return '';
+    const last = lastJokeByRole.get(role);
+    let joke = list[Math.floor(Math.random() * list.length)] ?? '';
+    if (list.length > 1 && joke === last) {
+      const index = (list.indexOf(joke) + 1 + Math.floor(Math.random() * (list.length - 1))) % list.length;
+      joke = list[index] ?? joke;
+    }
+    lastJokeByRole.set(role, joke);
+    return joke;
+  };
 
   const hideCard = (): void => {
     cardMode = 'none';
@@ -323,8 +359,9 @@ export function createInteractions(deps: InteractionDeps): InteractionsView {
   const openMemberCard = (memberIndex: number, state: Readonly<GameState>): void => {
     const member = members[memberIndex];
     if (!member) return;
-    const busy = TEAM_CARDS.busy[member.role as RoleId][state.mode];
-    const joke = TEAM_CARDS.jokes[member.role as RoleId];
+    const memberRole = member.role as RoleId;
+    const busy = TEAM_CARDS.busy[memberRole][state.mode];
+    const joke = pickJoke(memberRole);
     card.innerHTML = '';
     const close = document.createElement('button');
     close.type = 'button';
@@ -509,6 +546,21 @@ export function createInteractions(deps: InteractionDeps): InteractionsView {
         showToast(CLICKS.tips.cooler, sx, sy);
         break;
       }
+      case 'market': {
+        const market = deps.marketplace;
+        if (!market) break;
+        const before = market.phase();
+        if (before === 'assembling') break;
+        market.press();
+        if (before === 'intact') deps.audio?.crash();
+        else {
+          deps.audio?.pop();
+          deps.audio?.chime();
+        }
+        const [sx, sy] = proj(LAYOUT.marketButton.x, 1.35, LAYOUT.marketButton.z);
+        showToast(before === 'intact' ? CLICKS.market.toastCollapse : CLICKS.market.toastCollect, sx, sy);
+        break;
+      }
       case 'sound': {
         const wasOn = deps.audio?.enabled ?? false;
         if (deps.audio) {
@@ -636,7 +688,7 @@ export function createInteractions(deps: InteractionDeps): InteractionsView {
     if (hovered?.kind === 'tree') {
       tree.pulseFlash(CLICKS.treeHoverPulseSeconds, CLICKS.treeHoverStrength);
     }
-    if (hovered?.kind === 'backlog' || hovered?.kind === 'sound') refreshTip();
+    if (hovered?.kind === 'backlog' || hovered?.kind === 'sound' || hovered?.kind === 'market') refreshTip();
 
     // Карточка: таймер жизни и следование за 3D-точкой.
     if (cardMode !== 'none') {

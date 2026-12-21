@@ -148,6 +148,7 @@ export function createEventScheduler(deps: EventDeps): EventScheduler {
   let ideaTime = 0;
   let ideaSparkTimer = 0;
   let snowCurrent = 1;
+  let pp20Timer: number = EVENTS.pp20SmokeFirst;
 
   const spawnPaper = (x: number, y: number, z: number, vx: number, vy: number, vz: number, life = rand(2.4, 3.6)): void => {
     papers.spawn({
@@ -441,16 +442,37 @@ export function createEventScheduler(deps: EventDeps): EventScheduler {
     timer = randomGap();
   };
 
+  /** PP20 дымит раз в 10 секунд — фоновая деталь диорамы, работает в любом режиме. */
+  const tickPp20 = (dt: number): void => {
+    pp20Timer -= dt;
+    if (pp20Timer > 0) return;
+    pp20Timer = EVENTS.pp20SmokeEvery;
+    const p = LAYOUT.pp20Smoke;
+    for (let i = 0; i < EVENTS.pp20SmokePuffs; i += 1) {
+      spawnSmoke(
+        p.x + rand(-0.35, 0.35),
+        p.y + rand(-0.05, 0.25),
+        p.z + rand(-0.25, 0.25),
+        rand(0.65, 0.95),
+        0.75,
+        rand(2.4, 3.4),
+      );
+    }
+  };
+
   const update = (dt: number, state: Readonly<GameState>, time: number): void => {
     if (state.mode === 'RESET') {
       // СБРОС: события очищаются (init.md §8.1, §9.1) и не запускаются до конца фазы.
       clear();
+      tickPp20(dt);
       sparks.update(dt);
       smoke.update(dt);
       papers.update(dt);
       bubble.update(dt);
       return;
     }
+
+    tickPp20(dt);
 
     const production = state.mode === 'MAKING' || state.mode === 'REPAIR';
     if (production) {

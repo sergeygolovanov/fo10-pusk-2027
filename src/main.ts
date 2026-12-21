@@ -115,6 +115,7 @@ const interactions = createInteractions({
   getState: () => store.state,
   audio,
   onMemberClick: (memberIndex) => sayings.say(memberIndex),
+  marketplace: diorama.marketplace,
 });
 view.scene.add(interactions.group);
 
@@ -197,6 +198,7 @@ function frame(now: number): void {
   scenes.update(dt, state, elapsed);
   diorama.tree.update(dt, elapsed);
   diorama.office.setSound(audio.enabled, elapsed);
+  diorama.marketplace.update(dt);
   finale.update(dt, state, elapsed);
   board.update(state, elapsed);
   pult.update(dt, state);

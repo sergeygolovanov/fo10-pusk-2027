@@ -12,7 +12,13 @@ import { buildFence, type FenceHandle } from './diorama/fence';
 import { createKit } from './diorama/kit';
 import { LAYOUT, SIZE } from './diorama/layout';
 import { buildOffice, type OfficeHandle } from './diorama/office';
-import { buildMarketplace, buildScrap, buildTariff } from './diorama/scrap';
+import {
+  buildMarketButton,
+  buildMarketplace,
+  buildScrap,
+  buildTariff,
+  type MarketplaceHandle,
+} from './diorama/scrap';
 import { buildTree, type TreeHandle } from './diorama/tree';
 import {
   buildBacklog,
@@ -33,6 +39,8 @@ export interface Diorama {
   readonly tree: TreeHandle;
   /** Офис PO: экран светится на созвоне с большими боссами. */
   readonly office: OfficeHandle;
+  /** Ракета «marketplace»: кнопка «БАХ!» рассыпает её на кубики, потом собирает обратно. */
+  readonly marketplace: MarketplaceHandle;
   dispose(): void;
 }
 
@@ -50,7 +58,8 @@ export function createDiorama(): Diorama {
   const office = buildOffice(kit);
   const tree = buildTree(kit);
   buildScrap(kit);
-  buildMarketplace(kit);
+  const marketplace = buildMarketplace(kit);
+  buildMarketButton(kit);
   buildTariff(kit);
   buildBacklog(kit);
   buildCoffee(kit);
@@ -65,6 +74,7 @@ export function createDiorama(): Diorama {
     fence,
     tree,
     office,
+    marketplace,
     dispose(): void {
       for (const dispose of disposers) dispose();
       disposers.length = 0;

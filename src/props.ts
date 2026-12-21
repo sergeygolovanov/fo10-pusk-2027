@@ -28,6 +28,7 @@ import {
   buildSnowman,
   buildTeamPlate,
   buildWeb2,
+  type SnowmanHandle,
 } from './diorama/workshop';
 
 export { LAYOUT, SIZE };
@@ -46,6 +47,8 @@ export interface Diorama {
   readonly pp20: CollapseHandle;
   /** Луноход «tariff»: клик по нему рассыпает его на кубики, через 5–8 с собирается обратно. */
   readonly tariff: CollapseHandle;
+  /** Снеговик: прячется, когда превращается в снежный ком, и возвращается после аварии. */
+  readonly snowman: SnowmanHandle;
   dispose(): void;
 }
 
@@ -71,7 +74,7 @@ export function createDiorama(): Diorama {
   buildEntrance(kit);
   buildWeb2(kit);
   buildTeamPlate(kit);
-  buildSnowman(kit);
+  const snowman = buildSnowman(kit);
   buildClutter(kit);
 
   return {
@@ -82,6 +85,7 @@ export function createDiorama(): Diorama {
     marketplace,
     pp20,
     tariff,
+    snowman,
     dispose(): void {
       for (const dispose of disposers) dispose();
       disposers.length = 0;

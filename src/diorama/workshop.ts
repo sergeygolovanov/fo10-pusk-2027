@@ -308,7 +308,14 @@ export function buildTeamPlate(kit: Kit): void {
 }
 
 /** Снеговик с ведром-шляпой, пуговицами, руками-ветками и лицом на CanvasTexture. */
-export function buildSnowman(kit: Kit): void {
+export interface SnowmanHandle {
+  /** Прячет/показывает снеговика: он превращается в снежный ком и возвращается после аварии. */
+  setVisible(visible: boolean): void;
+  /** Позиция снеговика в мире (для прокси и точки старта кома). */
+  readonly position: { readonly x: number; readonly z: number };
+}
+
+export function buildSnowman(kit: Kit): SnowmanHandle {
   const { x, z } = LAYOUT.snowman;
   const size = 0.28;
   const list: Voxel[] = [];
@@ -349,8 +356,18 @@ export function buildSnowman(kit: Kit): void {
     list.push({ x: side * 5, y: 6.5, z: 0, color: PALETTE.woodDark });
   }
 
-  kit.voxels(list, size, x, 0, z);
-
+  // Всё в одну группу — чтобы прятать снеговика целиком (снежный ком, этап 12).
+  const group = new THREE.Group();
+  group.name = 'snowman';
+  group.add(kit.voxels(list, size, x, 0, z));
   const faceTexture = createCanvasTexture(128, 96, drawSnowmanFace);
-  kit.labelMesh(faceTexture, 0.75, 0.56, x, 2.26, z + 0.45);
+  group.add(kit.labelMesh(faceTexture, 0.75, 0.56, x, 2.26, z + 0.45));
+  kit.group.add(group);
+
+  return {
+    setVisible(visible: boolean): void {
+      group.visible = visible;
+    },
+    position: { x, z },
+  };
 }

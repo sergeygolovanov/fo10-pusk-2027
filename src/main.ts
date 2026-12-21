@@ -9,6 +9,7 @@
  */
 import './styles.css';
 import { createAudio } from './audio';
+import { createAvalanche } from './avalanche';
 import { createBoard } from './board';
 import { createBreakdown } from './breakdown';
 import { createCat, type CatView } from './cat';
@@ -191,6 +192,24 @@ const snowroll = createSnowRoll({
 });
 view.scene.add(snowroll.group);
 
+// Снеговик-авария: три клика по снеговику — огромный ком катится в ракету,
+// прогресс откатывается к минимуму, все ругаются и начинают чинить «с нуля».
+const avalanche = createAvalanche({
+  audio,
+  members: team.members,
+  cat: { position: cat.position, scare: (x, z) => cat.scare(x, z) },
+  mandarin,
+  react: (memberIndex) =>
+    team.react(memberIndex, Math.random() > 0.5 ? 'panic' : 'awe', SNOWBALL.reactSeconds),
+  panicAll: () => team.setOverride('panic', 2),
+  say: (memberIndex, text) => sayings.sayLine(memberIndex, text),
+  onToast: (text) => interactions?.toast(text),
+  onCrash: () => store.crashRocket(),
+  splat: (x, y, z, count) => snowball.splatAt(x, y, z, count),
+  snowman: diorama.snowman,
+});
+view.scene.add(avalanche.group);
+
 // Клики по сцене и пасхалки: карточка персонажа, тикеты BACKLOG, ёлка, луна, кулер, кот и мандарин.
 let interactions: InteractionsView | null = null;
 interactions = createInteractions({
@@ -209,6 +228,7 @@ interactions = createInteractions({
   mandarin,
   snowball,
   snowroll,
+  avalanche,
   controls: view.controls,
 });
 view.scene.add(interactions.group);
@@ -347,6 +367,7 @@ function frame(now: number): void {
   mandarin.update(dt, state);
   snowball.update(dt);
   snowroll.update(dt);
+  avalanche.update(dt);
   guest.update(dt);
   footprints.update(dt, team.members, state);
   interactions?.update(dt, state);
@@ -354,7 +375,7 @@ function frame(now: number): void {
   snow.update(dt, elapsed, finale.snowBoost(state) * events.snowIntensity() * guest.snowBoost());
   const pullBack = state.mode === 'READY' || state.mode === 'LAUNCH' ? 1 : 0;
   view.renderer.info.reset();
-  view.render(dt, finale.shakeAmount(state), pullBack);
+  view.render(dt, Math.max(finale.shakeAmount(state), avalanche.shake()), pullBack);
   perf.update(dt);
 
   requestAnimationFrame(frame);
@@ -370,6 +391,7 @@ if (import.meta.env.DEV) {
     mandarin,
     snowball,
     snowroll,
+    avalanche,
     guest,
     footprints,
     interactions,

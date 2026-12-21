@@ -9,8 +9,9 @@
  */
 import * as THREE from 'three';
 import type { AudioEngine } from './audio';
+import type { AvalancheView } from './avalanche';
 import type { CatView } from './cat';
-import { CAT, CLICKS, EVENTS, MANDARIN, PALETTE, SNOW_ROLL, TEAM_CARDS, type RoleId } from './data';
+import { AVALANCHE, CAT, CLICKS, EVENTS, MANDARIN, PALETTE, SNOW_ROLL, TEAM_CARDS, type RoleId } from './data';
 import type { CollapseHandle } from './diorama/collapse';
 import { LAYOUT } from './diorama/layout';
 import type { TreeHandle } from './diorama/tree';
@@ -36,7 +37,8 @@ export type PickKind =
   | 'tariff'
   | 'cat'
   | 'mandarin'
-  | 'snowroll';
+  | 'snowroll'
+  | 'snowman';
 
 export interface InteractionDeps {
   readonly camera: THREE.PerspectiveCamera;
@@ -64,6 +66,8 @@ export interface InteractionDeps {
   readonly snowball?: SnowballsView;
   /** Снежный ком: катается мышкой и растёт, клик запуливает его в ракету. */
   readonly snowroll?: SnowRollView;
+  /** Снеговик: три клика — и он превращается в снежный ком, ломающий ракету. */
+  readonly avalanche?: AvalancheView;
   /** Камера OrbitControls: на время перетаскивания мандарина вращение отключается. */
   readonly controls?: { enabled: boolean };
 }
@@ -224,6 +228,9 @@ export function createInteractions(deps: InteractionDeps): InteractionsView {
   const snowRollGeo = track(new THREE.SphereGeometry(1.7, 10, 8));
   const snowRollProxy = new THREE.Mesh(snowRollGeo, proxyMat);
   addProxy('snowroll', snowRollProxy);
+  // Снеговик: прокси прячется, пока он катится снежным комом и пока не встал обратно.
+  boxProxy('snowman', 3.4, 3.6, 3.4, LAYOUT.snowman.x, 1.6, LAYOUT.snowman.z);
+  const snowmanProxy = proxies[proxies.length - 1] ?? null;
 
   // -------------------------------------------------------------------------
   // Частицы пасхалок: звёздный дождь с луны и пузырьки кулера
@@ -379,6 +386,8 @@ export function createInteractions(deps: InteractionDeps): InteractionsView {
       case 'snowroll':
         if (!deps.snowroll?.alive()) return null;
         return deps.snowroll.ready() ? SNOW_ROLL.hoverReady : SNOW_ROLL.hover;
+      case 'snowman':
+        return deps.avalanche?.alive() ? AVALANCHE.hover : null;
       case 'backlog':
         return `${CLICKS.hover.backlogPrefix}${state.counters.ideas}`;
       case 'tree':
@@ -748,6 +757,11 @@ export function createInteractions(deps: InteractionDeps): InteractionsView {
         if (!roll.launch()) showToast(SNOW_ROLL.toastHint, sx, sy);
         break;
       }
+      case 'snowman': {
+        // Три клика по снеговику — и он превращается в снежный ком (avalanche.ts).
+        deps.avalanche?.poke();
+        break;
+      }
     }
   };
 
@@ -958,6 +972,11 @@ export function createInteractions(deps: InteractionDeps): InteractionsView {
       } else {
         snowRollProxy.position.set(0, -100, 0);
       }
+    }
+    // Снеговик есть только «в покое»: пока катится ком или идёт пересборка, его не кликнуть.
+    if (snowmanProxy) {
+      if (deps.avalanche?.alive() !== false) snowmanProxy.position.set(LAYOUT.snowman.x, 1.6, LAYOUT.snowman.z);
+      else snowmanProxy.position.set(0, -100, 0);
     }
 
     // Лёгкое мерцание гирлянды при наведении на ёлку (init.md §8.3).

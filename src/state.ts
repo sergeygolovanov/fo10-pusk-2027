@@ -171,6 +171,22 @@ export class GameStore {
   }
 
   /**
+   * Снежная авария (снеговик-ком): ракета разбита вдребезги — прогресс падает
+   * до минимума, начинается BREAK → REPAIR «с начала».
+   */
+  crashRocket(): void {
+    const s = this.#state;
+    if (s.mode === 'RESET' || s.mode === 'BREAK') return;
+    this.#set({
+      ...s,
+      mode: 'BREAK',
+      modeTime: 0,
+      progress: TIMINGS.minProgress,
+      counters: { ...s.counters, failedTests: s.counters.failedTests + 1 },
+    });
+  }
+
+  /**
    * Фоновое событие «Backlog overflow»: ящик переполнился, счётчик идей сбрасывается в 0
    * (init.md §8.2). Прогресс не меняется; в сюжетных фазах игнорируется.
    */

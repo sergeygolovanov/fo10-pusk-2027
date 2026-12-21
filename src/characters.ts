@@ -331,7 +331,7 @@ export function createCharacterBatch(): CharacterBatch {
       }
     }
 
-    // Борода и усы (Leha, Ivan): широкая борода по нижней челюсти, усы и бачки.
+    // Борода и усы (Лёша, Иван, Арц): широкая борода по нижней челюсти, усы и бачки.
     if (beard) {
       add(head, 'pbr', hair, HEAD_W - 0.5, 1.45, 0.72, 0, 0.62, HEAD_D / 2 + 0.08);
       add(head, 'pbr', hair, 3.5, 1.1, 0.62, 0, -0.08, HEAD_D / 2 - 0.02);

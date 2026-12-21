@@ -19,24 +19,24 @@ export interface CharacterDef {
 
 /** 16 человек, 6 ролей (init.md §6). */
 export const CHARACTERS: readonly CharacterDef[] = [
-  { id: 'po', role: 'PO', names: ['Vlad'], color: 0x3b4a6b, accent: 0xe7c04a },
-  { id: 'lead', role: 'Lead', names: ['Olesia'], color: 0x8a3b5c, accent: 0xf2d16b },
+  { id: 'po', role: 'PO', names: ['Влад'], color: 0x3b4a6b, accent: 0xe7c04a },
+  { id: 'lead', role: 'Lead', names: ['Олеся'], color: 0x8a3b5c, accent: 0xf2d16b },
   {
     id: 'analyst',
     role: 'Аналитик',
-    names: ['Egor', 'Elena', 'Leha', 'Sasha', 'Nadia', 'Ulia'],
+    names: ['Егор', 'Алёна', 'Лёша', 'Саша', 'Надя', 'Юля'],
     color: 0x3f7fa6,
     accent: 0x9ad1e8,
   },
-  { id: 'tester', role: 'Тестер', names: ['Maria', 'Max', 'Eldar'], color: 0x4b8f5a, accent: 0xd7e3ea },
+  { id: 'tester', role: 'Тестер', names: ['Маша', 'Макс', 'Эльдар'], color: 0x4b8f5a, accent: 0xd7e3ea },
   {
     id: 'developer',
     role: 'Разработчик',
-    names: ['Ivan', 'Sergey', 'Arch'],
+    names: ['Иван', 'Сергей', 'Арц'],
     color: 0xb4622f,
     accent: 0xf0b13a,
   },
-  { id: 'frontend', role: 'Фронтендер', names: ['Slav', 'Anton'], color: 0x6b4aa0, accent: 0xeb7aa0 },
+  { id: 'frontend', role: 'Фронтендер', names: ['Слава', 'Антон'], color: 0x6b4aa0, accent: 0xeb7aa0 },
 ];
 
 /** Всего персонажей на сцене: 16. */
@@ -350,7 +350,7 @@ export interface ChibiConfig {
   readonly apron?: boolean;
   /** Девочка: причёска, реснички, более мягкий контур губ и юбка-туника. */
   readonly girl?: boolean;
-  /** Борода и усы (Leha, Ivan). */
+  /** Борода и усы (Лёша, Иван, Арц). */
   readonly beard?: boolean;
   /** Причёска (по умолчанию короткая). */
   readonly hairstyle?: Hairstyle;
@@ -360,18 +360,18 @@ export interface ChibiConfig {
 export type PersonStyle = Partial<Pick<ChibiConfig, 'girl' | 'beard' | 'hair' | 'hairstyle'>>;
 
 /**
- * Кастомные черты: девочки — Maria, Elena, Nadia, Ulia, Olesia;
- * бородатые — Leha, Ivan и Arch.
+ * Кастомные черты (ключи — русские имена персонажей):
+ * девочки — Олеся, Маша, Алёна, Надя, Юля; бородатые — Лёша, Иван, Арц.
  */
 export const PERSON_STYLES: Readonly<Record<string, PersonStyle>> = {
-  Olesia: { girl: true, hairstyle: 'long', hair: 0x8a4e2a },
-  Maria: { girl: true, hairstyle: 'ponytail', hair: 0xd7a84b },
-  Elena: { girl: true, hairstyle: 'long', hair: 0x9a5f36 },
-  Nadia: { girl: true, hairstyle: 'bun', hair: 0x2c2233 },
-  Ulia: { girl: true, hairstyle: 'pigtails', hair: 0xb5532c },
-  Leha: { beard: true, hair: 0x5e3b26 },
-  Ivan: { beard: true, hair: 0x4a3324 },
-  Arch: { beard: true, hair: 0x5e3b26 },
+  Олеся: { girl: true, hairstyle: 'long', hair: 0x8a4e2a },
+  Маша: { girl: true, hairstyle: 'ponytail', hair: 0xd7a84b },
+  Алёна: { girl: true, hairstyle: 'long', hair: 0x9a5f36 },
+  Надя: { girl: true, hairstyle: 'bun', hair: 0x2c2233 },
+  Юля: { girl: true, hairstyle: 'pigtails', hair: 0xb5532c },
+  Лёша: { beard: true, hair: 0x5e3b26 },
+  Иван: { beard: true, hair: 0x4a3324 },
+  Арц: { beard: true, hair: 0x5e3b26 },
 };
 
 /** Внешность ролей: цвета, головные уборы, аксессуары (init.md §6). */

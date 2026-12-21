@@ -11,6 +11,8 @@ export interface AudioEngine {
   readonly enabled: boolean;
   /** Включить/выключить звук; возвращает новое состояние. */
   toggle(): boolean;
+  /** Подписка на переключение звука (кнопка в HUD и кнопка на крыше офиса синхронизированы). */
+  subscribe(listener: (enabled: boolean) => void): () => void;
   /** Вызывать раз в кадр: планирует ноты фоновой мелодии (в финале мелодия уступает аккорду). */
   update(dt: number, state: Readonly<GameState>): void;
   // --- SFX: пульт и поломка ---
@@ -96,6 +98,10 @@ const LOW_GAIN = 0.0001;
 
 export function createAudio(): AudioEngine {
   let enabled = false;
+  const listeners = new Set<(enabled: boolean) => void>();
+  const notify = (): void => {
+    for (const listener of listeners) listener(enabled);
+  };
   let ctx: AudioContext | null = null;
   let master: GainNode | null = null;
   let sfxBus: GainNode | null = null;
@@ -276,10 +282,12 @@ export function createAudio(): AudioEngine {
       bassIndex = 0;
       melodyNext = c.currentTime + AUDIO.musicStartDelay;
       bassNext = c.currentTime + AUDIO.musicStartDelay;
+      notify();
       return true;
     }
     enabled = false;
     if (ctx) void ctx.suspend().catch(() => undefined);
+    notify();
     return false;
   };
 
@@ -288,6 +296,12 @@ export function createAudio(): AudioEngine {
       return enabled;
     },
     toggle,
+    subscribe(listener: (enabled: boolean) => void): () => void {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
     update(_dt: number, state: Readonly<GameState>): void {
       const c = ready();
       if (!c) return;

@@ -19,6 +19,7 @@ import {
   buildCoffee,
   buildEntrance,
   buildSnowman,
+  buildTeamPlate,
   buildWeb2,
 } from './diorama/workshop';
 
@@ -55,6 +56,7 @@ export function createDiorama(): Diorama {
   buildCoffee(kit);
   buildEntrance(kit);
   buildWeb2(kit);
+  buildTeamPlate(kit);
   buildSnowman(kit);
   buildClutter(kit);
 

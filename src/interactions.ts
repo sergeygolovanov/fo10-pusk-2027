@@ -16,7 +16,16 @@ import { createVoxelParticlePool } from './effects';
 import type { GameState } from './state';
 import type { TeamMember } from './team';
 
-export type PickKind = 'member' | 'tree' | 'backlog' | 'moon' | 'web2' | 'rocket' | 'fence' | 'cooler';
+export type PickKind =
+  | 'member'
+  | 'tree'
+  | 'backlog'
+  | 'moon'
+  | 'web2'
+  | 'rocket'
+  | 'fence'
+  | 'cooler'
+  | 'sound';
 
 export interface InteractionDeps {
   readonly camera: THREE.PerspectiveCamera;
@@ -127,6 +136,17 @@ export function createInteractions(deps: InteractionDeps): InteractionsView {
   addProxy('rocket', rocketMesh);
   // Забор: задняя стена с показателями (без зоны табло — оно выше забора).
   boxProxy('fence', 35.6, 4.3, 0.9, 0, 2.12, LAYOUT.fenceZ + 0.2);
+  // Кнопка звука на крыше офиса PO (передняя панель консоли, развёрнутой к зрителю).
+  const soundSpot = LAYOUT.officeSound;
+  boxProxy(
+    'sound',
+    0.72,
+    0.72,
+    0.55,
+    soundSpot.x + Math.sin(soundSpot.yaw) * 0.22,
+    soundSpot.y + 0.4,
+    soundSpot.z + Math.cos(soundSpot.yaw) * 0.22,
+  );
 
   // -------------------------------------------------------------------------
   // Частицы пасхалок: звёздный дождь с луны и пузырьки кулера
@@ -254,6 +274,8 @@ export function createInteractions(deps: InteractionDeps): InteractionsView {
         return CLICKS.hover.web2;
       case 'cooler':
         return CLICKS.hover.cooler;
+      case 'sound':
+        return deps.audio?.enabled ? CLICKS.sound.hoverOn : CLICKS.sound.hoverOff;
       case 'moon':
         return null;
     }
@@ -469,6 +491,22 @@ export function createInteractions(deps: InteractionDeps): InteractionsView {
         showToast(CLICKS.tips.cooler, sx, sy);
         break;
       }
+      case 'sound': {
+        const wasOn = deps.audio?.enabled ?? false;
+        if (deps.audio) {
+          if (wasOn) {
+            // Щелчок слышен до выключения звука.
+            deps.audio.buttonClick();
+            deps.audio.toggle();
+          } else {
+            deps.audio.toggle();
+            deps.audio.buttonClick();
+          }
+        }
+        const [sx, sy] = proj(LAYOUT.officeSound.x, LAYOUT.officeSound.y + 1.05, LAYOUT.officeSound.z);
+        showToast(wasOn ? CLICKS.sound.toastOff : CLICKS.sound.toastOn, sx, sy);
+        break;
+      }
     }
   };
 
@@ -580,7 +618,7 @@ export function createInteractions(deps: InteractionDeps): InteractionsView {
     if (hovered?.kind === 'tree') {
       tree.pulseFlash(CLICKS.treeHoverPulseSeconds, CLICKS.treeHoverStrength);
     }
-    if (hovered?.kind === 'backlog') refreshTip();
+    if (hovered?.kind === 'backlog' || hovered?.kind === 'sound') refreshTip();
 
     // Карточка: таймер жизни и следование за 3D-точкой.
     if (cardMode !== 'none') {

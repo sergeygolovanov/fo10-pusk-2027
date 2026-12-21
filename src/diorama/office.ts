@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { DIORAMA_TEXTS, PALETTE } from '../data';
 import { makeRadialTexture } from '../effects';
-import { createCanvasTexture } from '../labels';
+import { createCanvasTexture, drawLabel } from '../labels';
 import type { Voxel } from '../voxel';
 import type { Kit } from './kit';
 import { LAYOUT, TEAM_SPOTS } from './layout';
@@ -52,6 +52,8 @@ function drawPoScreen(ctx: CanvasRenderingContext2D, w: number, h: number): void
 export interface OfficeHandle {
   /** Созвон с большими боссами: amount 0..1 — экран светится и пульсирует (фоновое событие). */
   setCall(amount: number, time: number): void;
+  /** Кнопка звука на крыше и громкоговорители: on — светится зелёным и «вещает», off — приглушены. */
+  setSound(on: boolean, time: number): void;
 }
 
 export function buildOffice(kit: Kit): OfficeHandle {
@@ -224,5 +226,185 @@ export function buildOffice(kit: Kit): OfficeHandle {
 
   kit.voxels(furniture, FURNITURE_SIZE, x, floorY, z);
 
-  return { setCall };
+  // -------------------------------------------------------------------------
+  // Крыша: два громкоговорителя и кнопка включения/выключения звука рядом с ними
+  // -------------------------------------------------------------------------
+  const roofTop = floorY + OFFICE_H + 0.28 + 0.22;
+  const hornSize = 0.2;
+
+  /** Воксельный рупор: драйвер 3×3, горловина 5×5 с красной полосой, раструб 7×7 и тёмное нутро. */
+  const hornVoxels = (): Voxel[] => {
+    const list: Voxel[] = [];
+    for (let gz = -4; gz <= -1; gz += 1) {
+      for (let gy = -1; gy <= 1; gy += 1) {
+        for (let gx = -1; gx <= 1; gx += 1) {
+          list.push({ x: gx, y: gy, z: gz, color: gz === -4 ? PALETTE.metalDark : PALETTE.metal });
+        }
+      }
+    }
+    for (let gz = 0; gz <= 1; gz += 1) {
+      for (let gy = -2; gy <= 2; gy += 1) {
+        for (let gx = -2; gx <= 2; gx += 1) {
+          if (Math.max(Math.abs(gx), Math.abs(gy)) < 2) continue;
+          list.push({ x: gx, y: gy, z: gz, color: gz === 1 ? PALETTE.red : PALETTE.metalDark });
+        }
+      }
+    }
+    for (let gz = 2; gz <= 3; gz += 1) {
+      for (let gy = -3; gy <= 3; gy += 1) {
+        for (let gx = -3; gx <= 3; gx += 1) {
+          if (Math.max(Math.abs(gx), Math.abs(gy)) < 3) continue;
+          list.push({ x: gx, y: gy, z: gz, color: gz === 3 ? PALETTE.metalLight : PALETTE.metal });
+        }
+      }
+    }
+    for (let gy = -2; gy <= 2; gy += 1) {
+      for (let gx = -2; gx <= 2; gx += 1) {
+        list.push({ x: gx, y: gy, z: 1.6, color: PALETTE.ink });
+      }
+    }
+    return list;
+  };
+
+  const soundGlowTexture = makeRadialTexture(
+    [
+      [0, 'rgba(160,240,255,0.95)'],
+      [0.45, 'rgba(92,200,255,0.4)'],
+      [1, 'rgba(92,200,255,0)'],
+    ],
+    64,
+  );
+  const speakerGlows: THREE.SpriteMaterial[] = [];
+  const mastMat = kit.matte(PALETTE.metalDark, 0.8, 0.3);
+  const addSpeaker = (sx: number, sy: number, sz: number, yaw: number): void => {
+    kit.box(mastMat, 0.5, 0.12, 0.5, sx, roofTop + 0.06, sz);
+    const mastH = Math.max(0.2, sy - roofTop - 0.2);
+    kit.box(mastMat, 0.16, mastH, 0.16, sx, roofTop + mastH / 2, sz);
+    const horn = kit.voxels(hornVoxels(), hornSize, sx, sy, sz);
+    horn.name = 'roof-speaker';
+    horn.rotation.order = 'YXZ';
+    horn.rotation.y = yaw;
+    horn.rotation.x = 0.22;
+    const mat = new THREE.SpriteMaterial({
+      map: soundGlowTexture,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      toneMapped: false,
+      opacity: 0,
+    });
+    const sprite = new THREE.Sprite(mat);
+    sprite.position.set(0, 0, 4.4 * hornSize);
+    sprite.scale.set(1.6, 1.6, 1);
+    horn.add(sprite);
+    speakerGlows.push(mat);
+  };
+  addSpeaker(12.35, roofTop + 1.05, -11.55, 0.42);
+  addSpeaker(16.45, roofTop + 1.05, -11.55, 0.72);
+  kit.track(() => {
+    for (const mat of speakerGlows) mat.dispose();
+    speakerGlows.length = 0;
+    soundGlowTexture.dispose();
+  });
+
+  // Консоль с кнопкой звука на переднем краю крыши (лицом к зрителю).
+  const soundCfg = LAYOUT.officeSound;
+  const consoleGroup = new THREE.Group();
+  consoleGroup.name = 'sound-console';
+  consoleGroup.position.set(soundCfg.x, soundCfg.y, soundCfg.z);
+  consoleGroup.rotation.y = soundCfg.yaw;
+  kit.group.add(consoleGroup);
+  const addConsoleBox = (
+    w: number,
+    h: number,
+    d: number,
+    px: number,
+    py: number,
+    pz: number,
+    material: THREE.Material,
+  ): void => {
+    const geometry = new THREE.BoxGeometry(w, h, d);
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.position.set(px, py, pz);
+    consoleGroup.add(mesh);
+    kit.track(() => {
+      mesh.removeFromParent();
+      geometry.dispose();
+    });
+  };
+  const consoleBody = kit.matte(PALETTE.metalDark, 0.82, 0.3);
+  const consoleTrim = kit.matte(PALETTE.metal, 0.6, 0.45);
+  addConsoleBox(1.05, 0.12, 0.46, 0, 0.06, 0, consoleTrim);
+  addConsoleBox(0.95, 0.56, 0.3, 0, 0.36, 0, consoleBody);
+  addConsoleBox(0.99, 0.08, 0.34, 0, 0.66, 0, consoleTrim);
+
+  const buttonMat = new THREE.MeshStandardMaterial({
+    color: 0x8a2f3a,
+    roughness: 0.4,
+    metalness: 0.25,
+    emissive: 0x3a1418,
+    emissiveIntensity: 0.25,
+  });
+  const buttonRingMat = new THREE.MeshBasicMaterial({ color: 0x5a2530, toneMapped: false });
+  kit.track(() => {
+    buttonMat.dispose();
+    buttonRingMat.dispose();
+  });
+  const ringGeo = new THREE.CylinderGeometry(0.27, 0.27, 0.05, 20);
+  const ring = new THREE.Mesh(ringGeo, buttonRingMat);
+  ring.rotation.x = Math.PI / 2;
+  ring.position.set(0, 0.4, 0.16);
+  consoleGroup.add(ring);
+  kit.track(() => {
+    ring.removeFromParent();
+    ringGeo.dispose();
+  });
+  const buttonGeo = new THREE.CylinderGeometry(0.19, 0.21, 0.12, 20);
+  const button = new THREE.Mesh(buttonGeo, buttonMat);
+  button.rotation.x = Math.PI / 2;
+  button.position.set(0, 0.4, 0.22);
+  consoleGroup.add(button);
+  kit.track(() => {
+    button.removeFromParent();
+    buttonGeo.dispose();
+  });
+
+  const soundLabelTexture = createCanvasTexture(192, 64, (ctx, w, h) =>
+    drawLabel(ctx, w, h, DIORAMA_TEXTS.soundButton, {
+      width: w,
+      height: h,
+      background: '#16223a',
+      color: '#eaf4ff',
+      border: '#5cc8ff',
+      fontSize: 46,
+    }),
+  );
+  const soundLabelGeo = new THREE.PlaneGeometry(0.78, 0.26);
+  const soundLabelMat = new THREE.MeshBasicMaterial({
+    map: soundLabelTexture,
+    transparent: true,
+    toneMapped: false,
+  });
+  const soundLabel = new THREE.Mesh(soundLabelGeo, soundLabelMat);
+  soundLabel.position.set(0, 0.1, 0.16);
+  consoleGroup.add(soundLabel);
+  kit.track(() => {
+    soundLabel.removeFromParent();
+    soundLabelGeo.dispose();
+    soundLabelMat.dispose();
+    soundLabelTexture.dispose();
+  });
+
+  const setSound = (on: boolean, time: number): void => {
+    const pulse = 0.75 + 0.25 * Math.sin(time * 5.5);
+    buttonMat.color.setHex(on ? 0x3fd08a : 0x8a2f3a);
+    buttonMat.emissive.setHex(on ? 0x2fbf7a : 0x3a1418);
+    buttonMat.emissiveIntensity = on ? 0.9 * pulse : 0.22;
+    buttonRingMat.color.setHex(on ? 0x7ef0c0 : 0x5a2530).multiplyScalar(on ? 0.85 + 0.35 * pulse : 0.5);
+    soundLabelMat.color.setScalar(on ? 1 : 0.62);
+    for (const mat of speakerGlows) mat.opacity = on ? 0.2 + 0.14 * pulse : 0;
+  };
+  setSound(false, 0);
+
+  return { setCall, setSound };
 }

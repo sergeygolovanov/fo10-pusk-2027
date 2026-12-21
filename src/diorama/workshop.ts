@@ -277,6 +277,36 @@ export function buildWeb2(kit: Kit): void {
   label.position.set(0, 0, 0.1);
 }
 
+/**
+ * Табличка команды на заборе: та же доска с кремовой плашкой, что и у «web2»,
+ * но без паутинки — висит на заборе между «+15%» и ракетой.
+ */
+export function buildTeamPlate(kit: Kit): void {
+  const { x, y, z } = LAYOUT.fencePlate;
+  const board = kit.box(kit.matte(PALETTE.woodDark, 0.94), 2.7, 1.5, 0.16, x, y, z);
+  board.rotation.x = -0.06;
+
+  const style: LabelStyle = {
+    width: 256,
+    height: 128,
+    background: '#e9dfc7',
+    color: '#2c3448',
+    border: '#5e3b26',
+    fontSize: 62,
+  };
+  const texture = createCanvasTexture(256, 128, (ctx, w, h) =>
+    drawLabel(ctx, w, h, DIORAMA_TEXTS.teamPlate, style),
+  );
+  const label = kit.labelMesh(texture, 2.5, 1.25, x, y, z);
+  board.add(label);
+  label.position.set(0, 0, 0.1);
+
+  // Две тёмные планки-крепления между доской и забором.
+  const bracketMat = kit.matte(PALETTE.metalDark, 0.8, 0.3);
+  kit.box(bracketMat, 0.2, 1.35, 0.22, x - 0.9, y, z - 0.14);
+  kit.box(bracketMat, 0.2, 1.35, 0.22, x + 0.9, y, z - 0.14);
+}
+
 /** Снеговик с ведром-шляпой, пуговицами, руками-ветками и лицом на CanvasTexture. */
 export function buildSnowman(kit: Kit): void {
   const { x, z } = LAYOUT.snowman;

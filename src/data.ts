@@ -201,6 +201,8 @@ export const DIORAMA_TEXTS = {
   pp20: 'PP20',
   tariff: 'tariff',
   marketplace: 'marketplace',
+  teamPlate: 'FO10',
+  soundButton: 'ЗВУК',
   fenceBrand: 'FO10 · 2027',
   fenceGain: '+15%',
   fenceDone: '100%',
@@ -782,6 +784,13 @@ export const CLICKS = {
   moonRainCount: 46,
   /** Пузырьки кулера по клику. */
   bubblesCount: 12,
+  /** Кнопка звука над офисом: подсказки и всплывающие фразы. */
+  sound: {
+    hoverOn: 'Выключить звук',
+    hoverOff: 'Включить звук',
+    toastOn: 'Звук включён 🔊',
+    toastOff: 'Звук выключен 🔇',
+  },
   hover: {
     backlogPrefix: 'Ящик BACKLOG · идей: ',
     tree: 'Ёлка',

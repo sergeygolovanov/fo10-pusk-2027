@@ -186,6 +186,7 @@ function frame(now: number): void {
   team.update(dt, state);
   scenes.update(dt, state, elapsed);
   diorama.tree.update(dt, elapsed);
+  diorama.office.setSound(audio.enabled, elapsed);
   finale.update(dt, state, elapsed);
   board.update(state, elapsed);
   pult.update(dt, state);

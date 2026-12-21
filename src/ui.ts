@@ -23,9 +23,15 @@ export function createUi(root: HTMLElement, audio: AudioEngine): void {
   `;
 
   const button = root.querySelector<HTMLButtonElement>('.sound-toggle');
-  button?.addEventListener('click', () => {
-    const on = audio.toggle();
+  const sync = (on: boolean): void => {
+    if (!button) return;
     button.setAttribute('aria-pressed', String(on));
     button.textContent = on ? '🔊 Звук' : '🔇 Звук';
+  };
+  // Кнопку можно переключить и в HUD, и на крыше офиса — подписка держит их синхронными.
+  audio.subscribe(sync);
+  sync(audio.enabled);
+  button?.addEventListener('click', () => {
+    audio.toggle();
   });
 }

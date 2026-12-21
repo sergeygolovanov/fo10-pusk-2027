@@ -12,7 +12,7 @@ import { createAudio } from './audio';
 import { createBoard } from './board';
 import { createBreakdown } from './breakdown';
 import { createCat, type CatView } from './cat';
-import { CAT, KONAMI } from './data';
+import { CAT, KONAMI, SNOWBALL } from './data';
 import { createDeploy, type DeployHandle } from './deploy';
 import { createSnow } from './effects';
 import { createEventScheduler, EVENT_KINDS, type EventKind } from './events';
@@ -31,6 +31,7 @@ import { createRocket } from './rocket';
 import { createSayings } from './sayings';
 import { createScene } from './scene';
 import { createStoryScenes } from './scenes';
+import { createSnowballs } from './snowball';
 import { GameStore, type CycleMode, type GameState } from './state';
 import { createTeam } from './team';
 import { createUi } from './ui';
@@ -147,6 +148,21 @@ view.scene.add(cat.group);
 const mandarin = createMandarin();
 view.scene.add(mandarin.group);
 
+// Снежок зрителя: клик по пустому снегу — бросок, плюх, испуг героев, кота и мандарина.
+const snowball = createSnowballs({
+  camera: view.camera,
+  domElement: view.renderer.domElement,
+  members: team.members,
+  audio,
+  react: (memberIndex) =>
+    team.react(memberIndex, Math.random() > 0.6 ? 'panic' : 'awe', SNOWBALL.reactSeconds),
+  say: (memberIndex, text) => sayings.sayLine(memberIndex, text),
+  cat: { position: cat.position, scare: (x, z) => cat.scare(x, z) },
+  mandarin,
+  onEvent: (text) => sayAbove?.(text, cat.position.x, cat.position.z, CAT.bubbleAbove),
+});
+view.scene.add(snowball.group);
+
 // Клики по сцене и пасхалки: карточка персонажа, тикеты BACKLOG, ёлка, луна, кулер, кот и мандарин.
 let interactions: InteractionsView | null = null;
 interactions = createInteractions({
@@ -163,6 +179,7 @@ interactions = createInteractions({
   tariff: diorama.tariff,
   cat,
   mandarin,
+  snowball,
   controls: view.controls,
 });
 view.scene.add(interactions.group);
@@ -299,6 +316,7 @@ function frame(now: number): void {
   events.update(dt, state, elapsed);
   cat.update(dt, state);
   mandarin.update(dt, state);
+  snowball.update(dt);
   footprints.update(dt, team.members, state);
   interactions?.update(dt, state);
   breakdown.update(dt, state);
@@ -319,6 +337,7 @@ if (import.meta.env.DEV) {
     team,
     cat,
     mandarin,
+    snowball,
     footprints,
     interactions,
     deploy,

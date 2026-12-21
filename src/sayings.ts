@@ -18,6 +18,8 @@ export interface SayingsView {
   readonly group: THREE.Group;
   /** Заставить персонажа memberIndex сказать случайную фразу его роли (клик по персонажу). */
   say(memberIndex: number): void;
+  /** Сказать конкретную реплику (реакция на снежок): облачко живёт свой срок в любом режиме. */
+  sayLine(memberIndex: number, text: string): void;
   update(dt: number, state: Readonly<GameState>): void;
   dispose(): void;
 }
@@ -94,18 +96,25 @@ export function createSayings(deps: SayingsDeps): SayingsView {
     return victim.bubble;
   };
 
-  const startBubble = (memberIndex: number, byClick: boolean): void => {
+  /** Показывает облачко с готовой репликой (реакция на снежок и т. п.). */
+  const showBubble = (memberIndex: number, phrase: string, byClick: boolean): void => {
     const member = members[memberIndex];
-    if (!member) return;
+    if (!member || !phrase) return;
     const bubble = acquireBubble();
     if (!bubble) return;
-    const phrase = pickPhrase(member.role);
-    if (!phrase) return;
     bubble.show(phrase);
     bubble.setPosition(member.position.x, member.position.y + SAYINGS.aboveHead, member.position.z);
     bubble.update(0);
     active.push({ bubble, memberIndex, life: SAYINGS.bubbleSeconds, byClick });
     lastSpeaker = memberIndex;
+  };
+
+  const startBubble = (memberIndex: number, byClick: boolean): void => {
+    const member = members[memberIndex];
+    if (!member) return;
+    const phrase = pickPhrase(member.role);
+    if (!phrase) return;
+    showBubble(memberIndex, phrase, byClick);
   };
 
   const speak = (): void => {
@@ -171,6 +180,9 @@ export function createSayings(deps: SayingsDeps): SayingsView {
     group,
     say(memberIndex: number): void {
       startBubble(memberIndex, true);
+    },
+    sayLine(memberIndex: number, text: string): void {
+      showBubble(memberIndex, text, true);
     },
     update,
     dispose(): void {

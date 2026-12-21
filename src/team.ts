@@ -44,6 +44,8 @@ export interface Team {
    * на месте, не двигаясь по маршрутам. roles не задан — вся команда.
    */
   setOverride(pose: ChibiPose, seconds: number, roles?: readonly RoleId[]): void;
+  /** Разово удивить одного героя (в него попал снежок): поза на reactSeconds. */
+  react(memberIndex: number, pose?: ChibiPose, seconds?: number): void;
   dispose(): void;
 }
 
@@ -84,6 +86,9 @@ interface Actor {
   targetZ: number;
   path: Waypoint[] | null;
   pathIndex: number;
+  /** Разовое удивление от снежка: сколько секунд ещё играть позу и какую. */
+  reactTime: number;
+  reactPose: ChibiPose;
 }
 
 const PAD = LAYOUT.repairPad;
@@ -1120,6 +1125,8 @@ export function createTeam(): Team {
       targetZ: home.z,
       path: null,
       pathIndex: 0,
+      reactTime: 0,
+      reactPose: 'awe',
     };
     actors.push(actor);
     members.push(member);
@@ -1147,10 +1154,12 @@ export function createTeam(): Team {
     for (const actor of actors) {
       const ov = override && (override.roles === null || override.roles.includes(actor.role)) ? override : null;
       if (!ov) tick(actor, dt, state, rate);
+      const reacting = actor.reactTime > 0;
+      if (reacting) actor.reactTime = Math.max(0, actor.reactTime - dt);
       actor.animTime += dt * rate;
       actor.rig.root.position.set(actor.x, actor.y, actor.z);
       actor.rig.root.rotation.y = actor.yaw;
-      applyPose(actor.rig, ov ? ov.pose : actor.pose, actor.animTime);
+      applyPose(actor.rig, ov ? ov.pose : reacting ? actor.reactPose : actor.pose, actor.animTime);
       actor.member.position.set(actor.x, actor.y, actor.z);
       // Тень на снегу сжимается при подъёме по лестнице; в будке — на полу офиса.
       const onUpperFloor = actor.y > LAYOUT.officeFloorY - 0.4;
@@ -1167,6 +1176,12 @@ export function createTeam(): Team {
     update,
     setOverride(pose: ChibiPose, seconds: number, roles?: readonly RoleId[]): void {
       override = { pose, roles: roles && roles.length > 0 ? roles : null, time: seconds };
+    },
+    react(memberIndex: number, pose: ChibiPose = 'awe', seconds = 1.2): void {
+      const actor = actors[memberIndex];
+      if (!actor) return;
+      actor.reactPose = pose;
+      actor.reactTime = Math.max(actor.reactTime, seconds);
     },
     dispose(): void {
       batch.dispose();

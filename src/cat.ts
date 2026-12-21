@@ -6,7 +6,7 @@
  */
 import * as THREE from 'three';
 import type { AudioEngine } from './audio';
-import { CAT } from './data';
+import { CAT, SNOWBALL } from './data';
 import { buildVoxelMesh, disposeVoxelMesh, type Voxel } from './voxel';
 import type { GameState } from './state';
 
@@ -24,6 +24,8 @@ export interface CatView {
   readonly position: THREE.Vector3;
   /** Клик по коту: урчание и случайная «реплика». */
   purr(): string;
+  /** Снежок плюхнулся рядом: кот отбегает в сторону от точки (x, z). */
+  scare(x: number, z: number): void;
   update(dt: number, state: Readonly<GameState>): void;
   dispose(): void;
 }
@@ -146,6 +148,8 @@ export function createCat(deps: CatDeps = {}): CatView {
   let stealIn = rand(CAT.stealEveryMin, CAT.stealEveryMax);
   let time = 0;
   let printAccum = 0;
+  /** Сколько секунд кот ещё удирает после снежка. */
+  let fleeTime = 0;
 
   const chooseIntent = (): void => {
     if (stealIn <= 0) {
@@ -201,12 +205,13 @@ export function createCat(deps: CatDeps = {}): CatView {
     time += dt;
     sleepIn -= dt;
     stealIn -= dt;
+    if (fleeTime > 0) fleeTime = Math.max(0, fleeTime - dt);
 
     if (phase === 'walk') {
       const dx = target.x - x;
       const dz = target.z - z;
       const dist = Math.hypot(dx, dz);
-      const speed = CAT.walkSpeed * (carrying ? 0.8 : 1);
+      const speed = fleeTime > 0 ? CAT.runSpeed : CAT.walkSpeed * (carrying ? 0.8 : 1);
       if (dist <= 0.14) {
         x = target.x;
         z = target.z;
@@ -215,7 +220,7 @@ export function createCat(deps: CatDeps = {}): CatView {
         const desiredYaw = Math.atan2(dx, dz);
         let diff = desiredYaw - yaw;
         diff = Math.atan2(Math.sin(diff), Math.cos(diff));
-        const maxTurn = 3.6 * dt;
+        const maxTurn = (fleeTime > 0 ? 8 : 3.6) * dt;
         yaw += Math.abs(diff) <= maxTurn ? diff : Math.sign(diff) * maxTurn;
         const step = Math.min(dist, speed * dt);
         x += (dx / dist) * step;
@@ -261,6 +266,19 @@ export function createCat(deps: CatDeps = {}): CatView {
       deps.audio?.purr();
       const list = CAT.sayings;
       return list[Math.floor(Math.random() * list.length)] ?? 'Мур!';
+    },
+    scare(fromX: number, fromZ: number): void {
+      // Удираем в сторону от снежка, в пределах свободного снега.
+      const dx = x - fromX;
+      const dz = z - fromZ;
+      const len = Math.hypot(dx, dz) || 1;
+      const nextX = Math.min(13, Math.max(-13, x + (dx / len) * SNOWBALL.catFleeDistance));
+      const nextZ = Math.min(14, Math.max(-11, z + (dz / len) * SNOWBALL.catFleeDistance));
+      purpose = 'roam';
+      target = { x: nextX, z: nextZ };
+      phase = 'walk';
+      fleeTime = 1.6;
+      sleeping = false;
     },
     update,
     dispose(): void {

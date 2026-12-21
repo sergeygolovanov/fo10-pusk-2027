@@ -16,6 +16,7 @@ import { LAYOUT } from './diorama/layout';
 import type { TreeHandle } from './diorama/tree';
 import { createVoxelParticlePool } from './effects';
 import type { MandarinView } from './mandarin';
+import type { SnowballsView } from './snowball';
 import type { GameState } from './state';
 import type { TeamMember } from './team';
 
@@ -57,6 +58,8 @@ export interface InteractionDeps {
   readonly cat?: CatView;
   /** Перетаскиваемый мандарин: тянем мышкой, отпускаем — катится. */
   readonly mandarin?: MandarinView;
+  /** Снежок: клик по пустому снегу бросает снежок к точке клика. */
+  readonly snowball?: SnowballsView;
   /** Камера OrbitControls: на время перетаскивания мандарина вращение отключается. */
   readonly controls?: { enabled: boolean };
 }
@@ -341,9 +344,11 @@ export function createInteractions(deps: InteractionDeps): InteractionsView {
     raycaster.setFromCamera(pointerNdc, camera);
     const hits = raycaster.intersectObjects(proxies, false);
     const first = hits[0];
-    if (!first) return { hit: null, blockedByPult: false };
     const pultHits = raycaster.intersectObject(pultGroup, true);
     const pultHit = pultHits[0];
+    // Пульт стоит на переднем плане: если под курсором только пульт (без прокси-объекта),
+    // клик всё равно его и не должен бросать снежок или закрывать карточку.
+    if (!first) return { hit: null, blockedByPult: Boolean(pultHit) };
     if (pultHit && pultHit.distance < first.distance - 0.05) {
       return { hit: null, blockedByPult: true };
     }
@@ -839,7 +844,15 @@ export function createInteractions(deps: InteractionDeps): InteractionsView {
       down = null;
       if (moved <= PULT_CLICK_MOVE_PX && elapsed <= PULT_CLICK_MS) {
         const picked = pickAt(event.clientX, event.clientY);
-        if (!picked.blockedByPult) handleClick(picked.hit, getState());
+        if (!picked.blockedByPult) {
+          if (picked.hit) {
+            handleClick(picked.hit, getState());
+          } else {
+            // Клик по пустому снегу — бросок снежка (пасхалка этапа 12).
+            hideCard();
+            deps.snowball?.throwAt(event.clientX, event.clientY);
+          }
+        }
       }
     }
     if (event.pointerType !== 'touch') {

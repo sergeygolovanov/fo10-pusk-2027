@@ -44,6 +44,9 @@ export interface AudioEngine {
   purr(): void;
   /** «Деплой в прод»: сирена и грохот. */
   deploy(): void;
+  /** Снежок зрителя: свист броска и «плюх» о снег. */
+  snowballThrow(): void;
+  snowSplat(): void;
   dispose(): void;
 }
 
@@ -490,6 +493,20 @@ export function createAudio(): AudioEngine {
       tone(c, { freq: 760, freqEnd: 380, type: 'sawtooth', at: 0.45, dur: 0.45, gain: 0.12 });
       noise(c, { at: 0.9, dur: 0.8, gain: 0.3, filter: 'lowpass', freq: 1600, freqEnd: 180 });
       tone(c, { at: 0.9, freq: 160, freqEnd: 45, type: 'sawtooth', dur: 0.6, gain: 0.2 });
+    },
+    snowballThrow(): void {
+      const c = ready();
+      if (!c) return;
+      // Короткий свист уходящего снежка.
+      noise(c, { dur: 0.18, gain: 0.07, filter: 'bandpass', freq: 900, freqEnd: 2200, q: 1.2, attack: 0.02 });
+      tone(c, { freq: 640, freqEnd: 300, type: 'sine', dur: 0.14, gain: 0.05 });
+    },
+    snowSplat(): void {
+      const c = ready();
+      if (!c) return;
+      // Мягкий «плюх» снега.
+      noise(c, { dur: 0.16, gain: 0.2, filter: 'lowpass', freq: 1400, freqEnd: 320 });
+      tone(c, { freq: 240, freqEnd: 110, type: 'triangle', dur: 0.1, gain: 0.08 });
     },
     dispose(): void {
       enabled = false;

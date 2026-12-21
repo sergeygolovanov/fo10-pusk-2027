@@ -108,9 +108,9 @@ interface Pool {
 }
 
 const POOL_CAPACITY: Record<PartKind, number> = {
-  pbr: 768,
+  pbr: 1024,
   metal: 256,
-  unlit: 320,
+  unlit: 384,
 };
 
 export function createCharacterBatch(): CharacterBatch {
@@ -235,6 +235,11 @@ export function createCharacterBatch(): CharacterBatch {
       add(body, 'pbr', accent, 0.55, 4.4, 0.18, -1.5, TORSO_Y + 2.0, chestZ + 0.16, 0, 0, 0.52);
       add(body, 'pbr', accent, 2.1, 1.75, 0.95, -TORSO_W / 2 - 0.15, TORSO_Y + 0.95, 0.25);
     }
+    if (config.girl) {
+      // Девочки: платье-туника с пояском — силуэт отличается от ребят.
+      add(body, 'pbr', jacket, TORSO_W + 0.5, 1.35, TORSO_D + 0.5, 0, TORSO_Y + 0.42, 0);
+      add(body, 'pbr', accent, TORSO_W + 0.58, 0.34, TORSO_D + 0.58, 0, TORSO_Y + 1.02, 0);
+    }
 
     // Руки: пивот в плече.
     const leftArm = new THREE.Group();
@@ -272,6 +277,9 @@ export function createCharacterBatch(): CharacterBatch {
     add(head, 'pbr', hair, HEAD_W - 0.6, 0.55, 0.5, 0, 3.85, HEAD_D / 2 - 0.15);
 
     const faceZ = HEAD_D / 2 + 0.05;
+    const girl = config.girl === true;
+    const beard = config.beard === true;
+    const hairstyle = config.hairstyle ?? 'short';
     const eyeGroups: THREE.Group[] = [];
     for (const side of [-1, 1] as const) {
       const eye = new THREE.Group();
@@ -281,8 +289,58 @@ export function createCharacterBatch(): CharacterBatch {
       head.add(eye);
       eyeGroups.push(eye);
       add(head, 'pbr', PALETTE.blush, 0.8, 0.42, 0.16, side * 2.3, 1.6, faceZ + 0.02);
+      if (girl) {
+        // Реснички у девочек — заметные, с разлётом к вискам.
+        add(head, 'unlit', ink, 0.95, 0.3, 0.16, side * 1.72, 3.16, faceZ + 0.06, 0, 0, side * 0.46);
+      }
     }
-    add(head, 'pbr', 0x8a4b3b, 1.0, 0.3, 0.18, 0, 1.35, faceZ + 0.02);
+    if (girl) {
+      add(head, 'pbr', 0xc25666, 0.74, 0.28, 0.18, 0, 1.35, faceZ + 0.02);
+    } else {
+      add(head, 'pbr', 0x8a4b3b, 1.0, 0.3, 0.18, 0, 1.35, faceZ + 0.02);
+    }
+
+    // Причёски девочек (поверх базовой короткой причёски и под головным убором).
+    // Передние пряди у лица делаем выступающими по бокам, чтобы причёска читалась спереди.
+    if (hairstyle === 'long') {
+      add(head, 'pbr', hair, HEAD_W + 1.0, 4.7, 1.15, 0, 1.65, -HEAD_D / 2 - 0.2);
+      for (const side of [-1, 1] as const) {
+        add(head, 'pbr', hair, 1.0, 3.95, 1.5, side * (HEAD_W / 2 + 0.24), 1.72, 1.95);
+      }
+    } else if (hairstyle === 'ponytail') {
+      add(head, 'pbr', hair, HEAD_W + 0.55, 3.9, 0.95, 0, 2.15, -HEAD_D / 2 - 0.15);
+      for (const side of [-1, 1] as const) {
+        add(head, 'pbr', hair, 0.85, 3.2, 1.3, side * (HEAD_W / 2 + 0.18), 2.05, 1.9);
+      }
+      add(head, 'pbr', hair, 1.4, 3.4, 1.4, 0, 2.05, -HEAD_D / 2 - 1.0, 0.3, 0, 0);
+      add(head, 'pbr', accent, 1.65, 0.55, 1.65, 0, 3.65, -HEAD_D / 2 - 0.68, 0.3, 0, 0);
+      add(head, 'pbr', accent, 1.25, 0.62, 0.7, 2.05, 4.98, 1.55, 0, 0, -0.28);
+    } else if (hairstyle === 'bun') {
+      add(head, 'pbr', hair, HEAD_W + 0.7, 3.8, 1.05, 0, 2.1, -HEAD_D / 2 - 0.15);
+      for (const side of [-1, 1] as const) {
+        add(head, 'pbr', hair, 0.85, 3.1, 1.3, side * (HEAD_W / 2 + 0.18), 2.15, 1.95);
+      }
+      add(head, 'pbr', hair, 2.5, 1.95, 2.35, 0, 5.7, -0.95);
+      add(head, 'pbr', accent, 1.7, 0.45, 1.7, 0, 4.62, -0.95);
+    } else if (hairstyle === 'pigtails') {
+      add(head, 'pbr', hair, HEAD_W + 0.45, 3.0, 0.95, 0, 2.45, -HEAD_D / 2 - 0.12);
+      for (const side of [-1, 1] as const) {
+        add(head, 'pbr', hair, 1.35, 3.6, 1.4, side * (HEAD_W / 2 + 0.86), 1.85, -0.45, 0, 0, -side * 0.32);
+        add(head, 'pbr', accent, 1.55, 0.55, 1.55, side * (HEAD_W / 2 + 0.46), 3.72, -0.45);
+        add(head, 'pbr', hair, 0.72, 2.5, 1.1, side * (HEAD_W / 2 + 0.12), 2.4, 1.95);
+      }
+    }
+
+    // Борода и усы (Leha, Ivan): широкая борода по нижней челюсти, усы и бачки.
+    if (beard) {
+      add(head, 'pbr', hair, HEAD_W - 0.5, 1.45, 0.72, 0, 0.62, HEAD_D / 2 + 0.08);
+      add(head, 'pbr', hair, 3.5, 1.1, 0.62, 0, -0.08, HEAD_D / 2 - 0.02);
+      add(head, 'pbr', hair, 0.72, 1.9, 0.66, -(HEAD_W / 2 - 0.36), 1.35, HEAD_D / 2 - 0.06);
+      add(head, 'pbr', hair, 0.72, 1.9, 0.66, HEAD_W / 2 - 0.36, 1.35, HEAD_D / 2 - 0.06);
+      add(head, 'pbr', hair, 2.45, 0.54, 0.42, 0, 1.73, faceZ + 0.12);
+      add(head, 'pbr', hair, 0.85, 0.5, 0.42, -1.22, 1.58, faceZ + 0.1, 0, 0, 0.35);
+      add(head, 'pbr', hair, 0.85, 0.5, 0.42, 1.22, 1.58, faceZ + 0.1, 0, 0, -0.35);
+    }
 
     addHeadgear(head, add, config.headgear, config.headgearColor, hair);
 

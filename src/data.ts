@@ -209,6 +209,8 @@ export const DIORAMA_TEXTS = {
 } as const;
 
 export type Headgear = 'helmet' | 'headphones' | 'beret' | 'none';
+/** Причёска персонажа: короткая по умолчанию, у девочек — длинные волосы, хвост, пучок или косички. */
+export type Hairstyle = 'short' | 'long' | 'ponytail' | 'bun' | 'pigtails';
 export type HandItem =
   | 'wrench'
   | 'hammer'
@@ -243,7 +245,30 @@ export interface ChibiConfig {
   readonly vest?: boolean;
   /** Фронтендер: фартук. */
   readonly apron?: boolean;
+  /** Девочка: причёска, реснички, более мягкий контур губ и юбка-туника. */
+  readonly girl?: boolean;
+  /** Борода и усы (Leha, Ivan). */
+  readonly beard?: boolean;
+  /** Причёска (по умолчанию короткая). */
+  readonly hairstyle?: Hairstyle;
 }
+
+/** Индивидуальная кастомизация персонажей по имени (сверх внешности роли). */
+export type PersonStyle = Partial<Pick<ChibiConfig, 'girl' | 'beard' | 'hair' | 'hairstyle'>>;
+
+/**
+ * Кастомные черты: девочки — Maria, Elena, Nadia, Ulia, Olesia;
+ * бородатые — Leha и Ivan.
+ */
+export const PERSON_STYLES: Readonly<Record<string, PersonStyle>> = {
+  Olesia: { girl: true, hairstyle: 'long', hair: 0x8a4e2a },
+  Maria: { girl: true, hairstyle: 'ponytail', hair: 0xd7a84b },
+  Elena: { girl: true, hairstyle: 'long', hair: 0x9a5f36 },
+  Nadia: { girl: true, hairstyle: 'bun', hair: 0x2c2233 },
+  Ulia: { girl: true, hairstyle: 'pigtails', hair: 0xb5532c },
+  Leha: { beard: true, hair: 0x5e3b26 },
+  Ivan: { beard: true, hair: 0x4a3324 },
+};
 
 /** Внешность ролей: цвета, головные уборы, аксессуары (init.md §6). */
 export const ROLE_LOOKS: Record<RoleId, ChibiConfig> = {
@@ -340,14 +365,18 @@ export interface TeammateConfig {
   readonly look: ChibiConfig;
 }
 
-/** Все 16 персонажей команды из CHARACTERS и ROLE_LOOKS. */
+/** Все 16 персонажей команды из CHARACTERS, ROLE_LOOKS и PERSON_STYLES. */
 export const TEAMMATES: readonly TeammateConfig[] = CHARACTERS.flatMap((def) =>
   def.names.map((name, index) => ({
     id: `${def.id}-${index}`,
     role: def.id,
     name,
     label: `${def.role} (${name})`,
-    look: { ...ROLE_LOOKS[def.id], item: ROLE_ITEMS[def.id][index] ?? ROLE_LOOKS[def.id].item ?? 'none' },
+    look: {
+      ...ROLE_LOOKS[def.id],
+      ...PERSON_STYLES[name],
+      item: ROLE_ITEMS[def.id][index] ?? ROLE_LOOKS[def.id].item ?? 'none',
+    },
   })),
 );
 

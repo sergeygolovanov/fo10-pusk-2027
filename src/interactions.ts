@@ -261,7 +261,8 @@ export function createInteractions(deps: InteractionDeps): InteractionsView {
   const hoverText = (hit: PickHit, state: Readonly<GameState>): string | null => {
     switch (hit.kind) {
       case 'member':
-        return members[hit.memberIndex]?.label ?? null;
+        // В подсказке при наведении — только имя персонажа, без роли.
+        return members[hit.memberIndex]?.name ?? null;
       case 'backlog':
         return `${CLICKS.hover.backlogPrefix}${state.counters.ideas}`;
       case 'tree':
@@ -334,7 +335,7 @@ export function createInteractions(deps: InteractionDeps): InteractionsView {
     });
     const title = document.createElement('h3');
     title.className = 'scene-card__title';
-    title.textContent = member.label;
+    title.textContent = member.name;
     const busyLine = document.createElement('p');
     busyLine.className = 'scene-card__line';
     busyLine.textContent = `${CLICKS.card.busyLabel}${busy}`;

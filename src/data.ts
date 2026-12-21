@@ -19,7 +19,7 @@ export interface CharacterDef {
 
 /** 16 человек, 6 ролей (init.md §6). */
 export const CHARACTERS: readonly CharacterDef[] = [
-  { id: 'po', role: 'PO', names: ['Vladik'], color: 0x3b4a6b, accent: 0xe7c04a },
+  { id: 'po', role: 'PO', names: ['Vlad'], color: 0x3b4a6b, accent: 0xe7c04a },
   { id: 'lead', role: 'Lead', names: ['Olesia'], color: 0x8a3b5c, accent: 0xf2d16b },
   {
     id: 'analyst',
@@ -260,7 +260,7 @@ export type PersonStyle = Partial<Pick<ChibiConfig, 'girl' | 'beard' | 'hair' | 
 
 /**
  * Кастомные черты: девочки — Maria, Elena, Nadia, Ulia, Olesia;
- * бородатые — Leha и Ivan.
+ * бородатые — Leha, Ivan и Arch.
  */
 export const PERSON_STYLES: Readonly<Record<string, PersonStyle>> = {
   Olesia: { girl: true, hairstyle: 'long', hair: 0x8a4e2a },
@@ -270,6 +270,7 @@ export const PERSON_STYLES: Readonly<Record<string, PersonStyle>> = {
   Ulia: { girl: true, hairstyle: 'pigtails', hair: 0xb5532c },
   Leha: { beard: true, hair: 0x5e3b26 },
   Ivan: { beard: true, hair: 0x4a3324 },
+  Arch: { beard: true, hair: 0x5e3b26 },
 };
 
 /** Внешность ролей: цвета, головные уборы, аксессуары (init.md §6). */

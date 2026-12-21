@@ -17,6 +17,7 @@ import { createInteractions } from './interactions';
 import { createDiorama } from './props';
 import { createPult } from './pult';
 import { createRocket } from './rocket';
+import { createSayings } from './sayings';
 import { createScene } from './scene';
 import { createStoryScenes } from './scenes';
 import { GameStore, type CycleMode, type GameState } from './state';
@@ -99,6 +100,10 @@ const events = createEventScheduler({
   audio,
 });
 view.scene.add(events.group);
+
+// Болтовня персонажей за работой: короткие реплики по ролям в MAKING/REPAIR.
+const sayings = createSayings({ members: team.members });
+view.scene.add(sayings.group);
 
 // Клики по сцене и пасхалки (этап 9): карточка персонажа, тикеты BACKLOG, ёлка, луна, кулер и др.
 const interactions = createInteractions({
@@ -187,6 +192,7 @@ function frame(now: number): void {
   audio.update(dt, state);
   rocket.update(state);
   team.update(dt, state);
+  sayings.update(dt, state);
   scenes.update(dt, state, elapsed);
   diorama.tree.update(dt, elapsed);
   diorama.office.setSound(audio.enabled, elapsed);

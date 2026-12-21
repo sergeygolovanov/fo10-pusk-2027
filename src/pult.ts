@@ -105,11 +105,22 @@ export function createPult(target: PultTarget, callbacks: PultCallbacks): PultVi
     return mesh;
   };
 
-  // Постамент (в мировых осях группы, без наклона).
-  addBox(group, place.width + 0.5, 0.95, 2.3, 0, 0.32, -0.35, pedestalMat);
-  addBox(group, place.width + 0.6, 0.28, 0.36, 0, 0.08, 0.92, trimMat);
-  addBox(group, 0.34, 0.9, 2.3, -(place.width / 2 + 0.28), 0.3, -0.35, trimMat);
-  addBox(group, 0.34, 0.9, 2.3, place.width / 2 + 0.28, 0.3, -0.35, trimMat);
+  // Постамент (в мировых осях группы, без наклона): три ступени-вокселя под наклонной панелью.
+  // Верх ступеней подобран так, чтобы панель полностью лежала на них и не прятала
+  // подписи под кнопками (раньше высокая коробка перекрывала нижнюю часть панели).
+  const W = place.width;
+  const steps: readonly (readonly [number, number, number, number, number])[] = [
+    // [ширина, высота, глубина, центр Y, центр Z]
+    [W + 0.5, 0.46, 0.62, 0.075, 0.32],
+    [W + 0.34, 0.855, 0.62, 0.2725, -0.25],
+    [W + 0.5, 1.27, 0.72, 0.48, -0.9],
+  ];
+  for (const [w, h, d, y, z] of steps) {
+    addBox(group, w, h, d, 0, y, z, pedestalMat);
+    // Боковые рёбра-накладки, чтобы ступени читались как воксельный постамент.
+    addBox(group, 0.26, h, d + 0.04, -(w / 2 + 0.12), y, z, trimMat);
+    addBox(group, 0.26, h, d + 0.04, w / 2 + 0.12, y, z, trimMat);
+  }
 
   // Наклонная панель: локальные X — вправо, Y — вверх по склону, Z — наружу (к зрителю).
   const panel = new THREE.Group();
@@ -124,17 +135,17 @@ export function createPult(target: PultTarget, callbacks: PultCallbacks): PultVi
   addBox(panel, place.width + 0.16, 0.16, 0.38, 0, -halfH, -0.14, trimMat);
   addBox(panel, 0.16, place.height + 0.16, 0.38, -halfW, 0, -0.14, trimMat);
   addBox(panel, 0.16, place.height + 0.16, 0.38, halfW, 0, -0.14, trimMat);
-  // Светящаяся полоска и уголки-индикаторы сверху панели.
-  addBox(panel, place.width - 0.9, 0.07, 0.08, 0, halfH - 0.2, 0.02, glowCyanMat);
-  addBox(panel, 0.17, 0.17, 0.12, -(halfW - 0.42), halfH - 0.2, 0.04, glowGoldMat);
-  addBox(panel, 0.17, 0.17, 0.12, halfW - 0.42, halfH - 0.2, 0.04, glowGoldMat);
+  // Светящаяся полоска и уголки-индикаторы у самого верха панели — выше подписей лампочек.
+  addBox(panel, place.width - 0.9, 0.07, 0.08, 0, halfH - 0.09, 0.02, glowCyanMat);
+  addBox(panel, 0.17, 0.17, 0.12, -(halfW - 0.42), halfH - 0.09, 0.04, glowGoldMat);
+  addBox(panel, 0.17, 0.17, 0.12, halfW - 0.42, halfH - 0.09, 0.04, glowGoldMat);
 
   // -------------------------------------------------------------------------
   // Кнопки, подписи и лампочки
   // -------------------------------------------------------------------------
   const buttonX: Record<PultButton, number> = { reset: -2.65, speed: 0, break: 2.65 };
   const buttonY: Record<PultButton, number> = { reset: 0.18, speed: 0.06, break: 0.2 };
-  const labelY: Record<PultButton, number> = { reset: -0.88, speed: -0.9, break: -0.95 };
+  const labelY: Record<PultButton, number> = { reset: -0.88, speed: -0.88, break: -0.88 };
 
   const hitMeshes: THREE.Mesh[] = [];
   const hitMat = track(
@@ -186,12 +197,12 @@ export function createPult(target: PultTarget, callbacks: PultCallbacks): PultVi
         drawLabel(ctx, w, h, text, labelStyle);
       }),
     );
-    const geometry = track(new THREE.PlaneGeometry(2.5, 0.65));
+    const geometry = track(new THREE.PlaneGeometry(2.6, 0.68));
     const material = track(
       new THREE.MeshBasicMaterial({ map: texture, transparent: true, toneMapped: false }),
     );
     const mesh = new THREE.Mesh(geometry, material);
-    mesh.position.set(buttonX[id], labelY[id], 0.045);
+    mesh.position.set(buttonX[id], labelY[id], 0.06);
     panel.add(mesh);
     labelMats.push(material);
   };
@@ -284,7 +295,7 @@ export function createPult(target: PultTarget, callbacks: PultCallbacks): PultVi
   lampXs.forEach((lx) => {
     const material = track(new THREE.MeshBasicMaterial({ color: PULT.colors.lampOff, toneMapped: false }));
     lampMats.push(material);
-    addBox(panel, 0.24, 0.24, 0.14, lx, 0.78, 0.08, material);
+    addBox(panel, 0.24, 0.24, 0.14, lx, 0.74, 0.08, material);
   });
   const lampStripTexture = track(
     createCanvasTexture(352, 64, (ctx, w, h) => {
@@ -300,12 +311,12 @@ export function createPult(target: PultTarget, callbacks: PultCallbacks): PultVi
       });
     }),
   );
-  const lampStripGeo = track(new THREE.PlaneGeometry(2.2, 0.4));
+  const lampStripGeo = track(new THREE.PlaneGeometry(2.2, 0.36));
   const lampStripMat = track(
     new THREE.MeshBasicMaterial({ map: lampStripTexture, transparent: true, toneMapped: false }),
   );
   const lampStrip = new THREE.Mesh(lampStripGeo, lampStripMat);
-  lampStrip.position.set(0, 1.1, 0.045);
+  lampStrip.position.set(0, 1.04, 0.06);
   panel.add(lampStrip);
 
   // -------------------------------------------------------------------------

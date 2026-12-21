@@ -39,6 +39,7 @@ index.html       — разметка: #scene (canvas) + #overlay (HUD)
 public/          — только favicon.svg
 src/
   main.ts        — сборка модулей и requestAnimationFrame-цикл
+  intro.ts       — заставка при каждом запуске: размытая сцена, текст-вступление (INTRO), пропуск и автоскрытие
   data.ts        — персонажи (TEAMMATES, ROLE_LOOKS, ROLE_ITEMS), палитра, тексты, тайминги, TEAM_TUNING, снег, bloom
   state.ts       — машина состояний цикла, прогресс, таймеры, команды пульта (cycleSpeed/breakRocket/reset), подписчики (этап 4)
   scene.ts       — рендерер, свет, bloom, resize; камера: OrbitControls, resetHome(), покачивание после 15 с простоя

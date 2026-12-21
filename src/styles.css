@@ -224,6 +224,147 @@ body {
 }
 
 /* Всплывающая фраза по клику на объект (забор, луна, кулер, ракета). */
+/* Заставка при запуске: размытая сцена и текст-вступление (intro.ts). */
+.intro {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: clamp(20px, 4vw, 56px);
+  background: radial-gradient(ellipse at center, rgba(9, 14, 30, 0.55) 0%, rgba(4, 7, 15, 0.88) 100%);
+  -webkit-backdrop-filter: blur(11px) saturate(0.85) brightness(0.72);
+  backdrop-filter: blur(11px) saturate(0.85) brightness(0.72);
+  cursor: pointer;
+  overflow-y: auto;
+  transition: opacity 0.55s ease;
+}
+
+.intro--leaving {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.intro__content {
+  max-width: 780px;
+  text-align: center;
+}
+
+.intro__galaxy {
+  margin: 0 0 clamp(20px, 3.4vh, 40px);
+  font-size: clamp(12px, 1.45vw, 17px);
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: #ffe9a8;
+  text-shadow: 0 0 18px rgba(242, 193, 78, 0.45);
+  opacity: 0;
+  animation-name: intro-galaxy;
+  animation-timing-function: ease;
+  animation-fill-mode: both;
+}
+
+.intro__story {
+  display: flex;
+  flex-direction: column;
+  gap: clamp(14px, 2.5vh, 26px);
+}
+
+.intro__paragraph {
+  margin: 0;
+  font-size: clamp(15px, 1.85vw, 22px);
+  line-height: 1.55;
+  color: #f6ead2;
+  text-shadow: 0 2px 18px rgba(0, 0, 0, 0.6);
+  opacity: 0;
+  animation-name: intro-paragraph;
+  animation-timing-function: ease;
+  animation-fill-mode: both;
+}
+
+.intro__paragraph--last {
+  color: #ffe2a8;
+  font-weight: 700;
+}
+
+.intro__skip {
+  position: absolute;
+  right: clamp(14px, 2.4vw, 28px);
+  bottom: clamp(14px, 2.4vw, 28px);
+  padding: 8px 14px;
+  border: 1px solid var(--hud-border);
+  border-radius: 999px;
+  background: var(--hud-bg);
+  color: var(--hud-text);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  backdrop-filter: blur(6px);
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.intro__skip:hover,
+.intro__skip:focus-visible {
+  background: rgba(30, 44, 80, 0.75);
+  border-color: rgba(190, 210, 255, 0.45);
+  outline: none;
+}
+
+.intro__hint {
+  position: absolute;
+  left: 50%;
+  bottom: clamp(16px, 2.6vw, 30px);
+  transform: translateX(-50%);
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  color: var(--hud-muted);
+  pointer-events: none;
+}
+
+@keyframes intro-galaxy {
+  0% {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  16% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  76% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+}
+
+@keyframes intro-paragraph {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .intro {
+    transition: none;
+  }
+
+  .intro__galaxy,
+  .intro__paragraph {
+    animation: none;
+    opacity: 1;
+    transform: none;
+  }
+}
+
 .scene-toast {
   position: fixed;
   z-index: 24;

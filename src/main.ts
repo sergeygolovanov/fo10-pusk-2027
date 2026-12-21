@@ -12,6 +12,7 @@ import { createBreakdown } from './breakdown';
 import { createSnow } from './effects';
 import { createEventScheduler, EVENT_KINDS, type EventKind } from './events';
 import { createFinale } from './finale';
+import { showIntro } from './intro';
 import { createInteractions } from './interactions';
 import { createDiorama } from './props';
 import { createPult } from './pult';
@@ -32,6 +33,8 @@ const view = createScene(canvas);
 const store = new GameStore();
 const audio = createAudio();
 createUi(overlay, audio);
+// Заставка при каждом запуске: размытая сцена и вступление в духе «Звёздных войн».
+showIntro();
 
 const diorama = createDiorama();
 view.scene.add(diorama.group);

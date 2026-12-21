@@ -54,6 +54,8 @@
 init.md          — концепт и все решения (источник правды)
 index.html       — разметка: #scene (canvas) + #overlay (HUD)
 public/          — только favicon.svg
+.github/
+  workflows/deploy.yml — сборка и деплой на GitHub Pages (push в main → npm ci, typecheck, build, dist/)
 src/
   main.ts        — сборка модулей и requestAnimationFrame-цикл
   intro.ts       — заставка при каждом запуске: размытая сцена, текст-вступление (INTRO), пропуск и автоскрытие
@@ -175,3 +177,11 @@ scripts/
 - Распространение: `?to=Имя` (персональное приветствие в заставке и подпись на картинке) и кнопка «📸 Открытка» в HUD (`postcard.ts` → `fo10-pusk-2027.png`). Эти два параметра работают и в прод-сборке.
 - Однофайловая сборка для друзей: `npm run build:single` → `dist/fo10-pusk-2027.html` (JS, CSS и favicon внутри; работает по `file://`).
 - `prefers-reduced-motion`: без тряски камеры, моргания глаз, мигания табло и анимаций заставки; всплывающие фразы только тают.
+
+## Деплой
+
+- Сайт: **https://sergeygolovanov.github.io/fo10-pusk-2027/** (репозиторий `sergeygolovanov/fo10-pusk-2027`).
+- Публикация — GitHub Actions (`.github/workflows/deploy.yml`): каждый push в `main` → `npm ci` → `npm run typecheck` → `npm run build` → выкладка `dist/` как Pages-артефакта. `dist/` в репозиторий не коммитится.
+- Источник Pages включается один раз вручную: **Settings → Pages → Source: GitHub Actions**. Для повторного запуска — Actions → Deploy to GitHub Pages → Run workflow (`workflow_dispatch`).
+- Сайт живёт в подпапке `/fo10-pusk-2027/`, поэтому все пути в `index.html` относительные (`./assets/…`, `./favicon.svg`) и `base: './'` в `vite.config.ts` трогать нельзя.
+- Однофайловая сборка для друзей остаётся: `npm run build:single` → `dist/fo10-pusk-2027.html`.

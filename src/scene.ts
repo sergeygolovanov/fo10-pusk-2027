@@ -12,6 +12,7 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { BLOOM, CAMERA, PALETTE } from './data';
+import { presetFor, QUALITY_PRESET, type QualityLevel } from './quality';
 
 export interface SceneView {
   readonly scene: THREE.Scene;
@@ -22,6 +23,10 @@ export interface SceneView {
   resetHome(): void;
   /** render с опциональной тряской камеры (0..1) и отъездом камеры в финале (0..1). */
   render(dt: number, shake?: number, pullBack?: number): void;
+  /** Сменить пресет качества на ходу (автопонижение на слабом устройстве). */
+  setQuality(level: QualityLevel): void;
+  /** Синхронно отрисовать кадр и вернуть canvas для скриншота (открытка). */
+  capture(): HTMLCanvasElement;
   dispose(): void;
 }
 
@@ -38,12 +43,16 @@ function smoothstep(t: number): number {
 export function createScene(canvas: HTMLCanvasElement): SceneView {
   const width = window.innerWidth;
   const height = window.innerHeight;
-  const pixelRatio = Math.min(window.devicePixelRatio, 2);
+  // Пресет качества (src/quality.ts): на мобильных — без bloom, меньший DPR и без AA.
+  let preset = QUALITY_PRESET;
+  const pixelRatioFor = (levelPreset: { pixelRatioCap: number }): number =>
+    Math.min(window.devicePixelRatio, levelPreset.pixelRatioCap);
+  let pixelRatio = pixelRatioFor(preset);
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   const renderer = new THREE.WebGLRenderer({
     canvas,
-    antialias: true,
+    antialias: preset.antialias,
     powerPreference: 'high-performance',
   });
   renderer.setPixelRatio(pixelRatio);
@@ -93,6 +102,7 @@ export function createScene(canvas: HTMLCanvasElement): SceneView {
   );
   composer.addPass(bloomPass);
   composer.addPass(new OutputPass());
+  bloomPass.enabled = preset.bloom;
 
   const onResize = (): void => {
     const nextWidth = window.innerWidth;
@@ -103,6 +113,24 @@ export function createScene(canvas: HTMLCanvasElement): SceneView {
     camera.updateProjectionMatrix();
   };
   window.addEventListener('resize', onResize);
+
+  /** Сменить пресет на ходу: bloom, размер точки рендера (снег и частицы задаёт main.ts). */
+  const setQuality = (level: QualityLevel): void => {
+    preset = presetFor(level);
+    bloomPass.enabled = preset.bloom;
+    pixelRatio = pixelRatioFor(preset);
+    renderer.setPixelRatio(pixelRatio);
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    composer.setPixelRatio(pixelRatio);
+    composer.setSize(window.innerWidth, window.innerHeight);
+  };
+
+  /** Скриншот для открытки: кадр рисуется синхронно, чтобы буфер ещё был жив. */
+  const capture = (): HTMLCanvasElement => {
+    if (bloomPass.enabled) composer.render();
+    else renderer.render(scene, camera);
+    return renderer.domElement;
+  };
 
   // --- Камера: возврат «домой» и покачивание после простоя ---
   let lastActive = performance.now();
@@ -215,7 +243,9 @@ export function createScene(canvas: HTMLCanvasElement): SceneView {
     }
     appliedDelta.copy(camera.position).sub(basePos);
     camera.lookAt(controls.target);
-    composer.render();
+    // Без bloom (мобильный пресет) — прямой рендер: не тратим лишний проход композера.
+    if (bloomPass.enabled) composer.render();
+    else renderer.render(scene, camera);
   };
 
   return {
@@ -225,6 +255,8 @@ export function createScene(canvas: HTMLCanvasElement): SceneView {
     controls,
     resetHome,
     render,
+    setQuality,
+    capture,
     dispose(): void {
       window.removeEventListener('resize', onResize);
       window.removeEventListener('pointerdown', markActive, true);

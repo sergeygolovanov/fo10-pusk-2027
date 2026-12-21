@@ -1,21 +1,32 @@
 /**
  * Точка входа: собирает сцену, состояние, табло, пульт, команду, UI и крутит requestAnimationFrame-цикл (init.md §12).
- * Этапы 1–10: диорама, воксельная ракета «UR», 16 персонажей команды, цикл и LED-табло,
+ * Этапы 1–11: диорама, воксельная ракета «UR», 16 персонажей команды, цикл и LED-табло,
  * пульт на бортике, поломка/починка, сюжетные сцены (праздник у ёлки и покраска забора),
  * финал (отсчёт, осечка, взлёт, салют, конфетти и «HAPPY NEW YEAR 2027»),
- * фоновые события, клики по сцене с пасхалками и звук (WebAudio: SFX + чиптюн-мелодия).
+ * фоновые события, клики по сцене с пасхалками, звук (WebAudio: SFX + чиптюн-мелодия),
+ * пресеты качества и замер производительности, пасхалки (кот-тимлид, мандарин, «Деплой в прод»,
+ * Konami-код, следы на снегу) и распространение (?to=Имя и кнопка «📸 Открытка»).
  */
 import './styles.css';
 import { createAudio } from './audio';
 import { createBoard } from './board';
 import { createBreakdown } from './breakdown';
+import { createCat, type CatView } from './cat';
+import { CAT, KONAMI } from './data';
+import { createDeploy, type DeployHandle } from './deploy';
 import { createSnow } from './effects';
 import { createEventScheduler, EVENT_KINDS, type EventKind } from './events';
 import { createFinale } from './finale';
+import { createFootprints } from './footprints';
 import { showIntro } from './intro';
-import { createInteractions } from './interactions';
+import { createInteractions, type InteractionsView } from './interactions';
+import { createKonamiCode } from './konami';
+import { createMandarin } from './mandarin';
+import { createPostcard, type Postcard } from './postcard';
 import { createDiorama } from './props';
 import { createPult } from './pult';
+import { createPerfMeter, presetFor, QUALITY_PRESET } from './quality';
+import { readRecipient } from './recipient';
 import { createRocket } from './rocket';
 import { createSayings } from './sayings';
 import { createScene } from './scene';
@@ -33,8 +44,14 @@ if (!canvas || !overlay) {
 const view = createScene(canvas);
 const store = new GameStore();
 const audio = createAudio();
-createUi(overlay, audio);
-// Заставка при каждом запуске: размытая сцена и вступление в духе «Звёздных войн».
+// draw calls считаем суммарно по всем проходам (композер сбрасывает счётчики каждый render).
+view.renderer.info.autoReset = false;
+
+// Открытка создаётся после взаимодействий (ей нужен тост), а кнопка — сразу.
+let postcard: Postcard | null = null;
+createUi(overlay, audio, { onPostcard: () => postcard?.save() });
+// Заставка при каждом запуске: размытая сцена, вступление в духе «Звёздных войн»,
+// персональное приветствие при ?to=Имя.
 showIntro();
 
 const diorama = createDiorama();
@@ -48,6 +65,13 @@ view.scene.add(team.group);
 
 const board = createBoard();
 view.scene.add(board.group);
+
+// Следы на снегу: пул плоских отпечатков за идущими героями и котом.
+const footprints = createFootprints();
+view.scene.add(footprints.mesh);
+
+// Пасхалка «УЛУЧШИТЬ» 3 раза подряд → «Деплой в прод» (создаётся после interactions).
+let deploy: DeployHandle | null = null;
 
 // Пульт на переднем бортике: кнопки и клавиши 1/2/3/0 работают с состоянием цикла и камерой.
 const pult = createPult(
@@ -64,7 +88,9 @@ const pult = createPult(
     },
     break: () => {
       audio.buttonClick();
-      store.breakRocket();
+      // Три нажатия подряд превращаются в «Деплой в прод» — он ломает ракету сам.
+      const deployed = deploy?.noteImprove() ?? false;
+      if (!deployed) store.breakRocket();
     },
     home: () => view.resetHome(),
   },
@@ -106,8 +132,24 @@ view.scene.add(events.group);
 const sayings = createSayings({ members: team.members });
 view.scene.add(sayings.group);
 
-// Клики по сцене и пасхалки (этап 9): карточка персонажа, тикеты BACKLOG, ёлка, луна, кулер и др.
-const interactions = createInteractions({
+// Кот-тимлид (пасхалка): гуляет по снегу, спит у ракеты и ворует мандарин.
+// Фразы кота показывает interactions (ему же принадлежит всплывающий текстовый слой).
+let sayAbove: ((text: string, x: number, z: number, height?: number) => void) | null = null;
+let cat: CatView;
+cat = createCat({
+  audio,
+  footprints,
+  onEvent: (text) => sayAbove?.(text, cat.position.x, cat.position.z, CAT.bubbleAbove),
+});
+view.scene.add(cat.group);
+
+// Перетаскиваемый мандарин у ёлки: тянем мышкой, отпускаем — катится по снегу.
+const mandarin = createMandarin();
+view.scene.add(mandarin.group);
+
+// Клики по сцене и пасхалки: карточка персонажа, тикеты BACKLOG, ёлка, луна, кулер, кот и мандарин.
+let interactions: InteractionsView | null = null;
+interactions = createInteractions({
   camera: view.camera,
   domElement: view.renderer.domElement,
   pultGroup: pult.group,
@@ -119,11 +161,57 @@ const interactions = createInteractions({
   marketplace: diorama.marketplace,
   pp20: diorama.pp20,
   tariff: diorama.tariff,
+  cat,
+  mandarin,
+  controls: view.controls,
 });
 view.scene.add(interactions.group);
+sayAbove = interactions.toastAbove;
 
+// «Деплой в прод»: ракета, marketplace, PP20 и tariff ломаются одновременно, тестеры ликуют.
+deploy = createDeploy({
+  audio,
+  marketplace: diorama.marketplace,
+  pp20: diorama.pp20,
+  tariff: diorama.tariff,
+  breakRocket: () => store.breakRocket(),
+  cheerTesters: (seconds) => team.setOverride('cheer', seconds, ['tester']),
+  toast: (text) => interactions?.toast(text),
+});
+
+// Konami-код: ↑↑↓↓←→←→BA — вся команда танцует.
+createKonamiCode(() => {
+  audio.fanfare();
+  team.setOverride('dance', KONAMI.danceSeconds);
+  interactions?.toast(KONAMI.toast);
+});
+
+// «📸 Открытка»: PNG-скриншот сцены с подписью «ФО10 · 2027».
+postcard = createPostcard({
+  capture: () => view.capture(),
+  recipient: () => readRecipient(),
+  onSaved: (text) => interactions?.toast(text),
+});
+
+// Снегопад: объём зависит от пресета качества (этап 11).
 const snow = createSnow();
+snow.setCount(QUALITY_PRESET.snowCount);
 view.scene.add(snow.points);
+
+// Замер производительности: ?perf=1 в dev показывает FPS и draw calls,
+// на слабом устройстве пресет автоматически понижается до low.
+const perf = createPerfMeter({
+  level: QUALITY_PRESET.level,
+  overlay: devParams?.get('perf') === '1',
+  sample: () => ({
+    calls: view.renderer.info.render.calls,
+    triangles: view.renderer.info.render.triangles,
+  }),
+  onDowngrade: (level) => {
+    view.setQuality(level);
+    snow.setCount(presetFor(level).snowCount);
+  },
+});
 
 // Dev-предпросмотр (в прод-сборку не попадает): ?progress=67&mode=CELEBRATE&speed=2&t=5.5
 // (t — зафиксированное время сцены в секундах для проверки таймингов сюжетных сцен).
@@ -208,13 +296,32 @@ function frame(now: number): void {
   board.update(state, elapsed);
   pult.update(dt, state);
   events.update(dt, state, elapsed);
-  interactions.update(dt, state);
+  cat.update(dt, state);
+  mandarin.update(dt, state);
+  footprints.update(dt, team.members, state);
+  interactions?.update(dt, state);
   breakdown.update(dt, state);
   snow.update(dt, elapsed, finale.snowBoost(state) * events.snowIntensity());
   const pullBack = state.mode === 'READY' || state.mode === 'LAUNCH' ? 1 : 0;
+  view.renderer.info.reset();
   view.render(dt, finale.shakeAmount(state), pullBack);
+  perf.update(dt);
 
   requestAnimationFrame(frame);
+}
+
+// Dev-отладка: ссылки на системы для проверки пасхалок и производительности (в прод не попадает).
+if (import.meta.env.DEV) {
+  (window as Window & typeof globalThis & { __fo10?: Record<string, unknown> }).__fo10 = {
+    store,
+    view,
+    team,
+    cat,
+    mandarin,
+    footprints,
+    interactions,
+    deploy,
+  };
 }
 
 requestAnimationFrame(frame);

@@ -39,6 +39,11 @@ export interface Team {
   readonly group: THREE.Group;
   readonly members: readonly TeamMember[];
   update(dt: number, state: Readonly<GameState>): void;
+  /**
+   * Пасхалки («Деплой в прод», Konami-код): временно заставить героев играть позу
+   * на месте, не двигаясь по маршрутам. roles не задан — вся команда.
+   */
+  setOverride(pose: ChibiPose, seconds: number, roles?: readonly RoleId[]): void;
   dispose(): void;
 }
 
@@ -1125,20 +1130,27 @@ export function createTeam(): Team {
   });
 
   let lastMode: CycleMode | null = null;
+  /** Пасхалка: временная поза поверх обычного поведения (танец, ликование). */
+  let override: { readonly pose: ChibiPose; readonly roles: readonly RoleId[] | null; time: number } | null = null;
 
   const update = (dt: number, state: Readonly<GameState>): void => {
     if (state.mode !== lastMode) {
       lastMode = state.mode;
       for (const actor of actors) enterMode(actor, state);
     }
+    if (override) {
+      override = { ...override, time: override.time - dt };
+      if (override.time <= 0) override = null;
+    }
     const rate =
       state.mode === 'MAKING' || state.mode === 'REPAIR' ? state.speedMultiplier : 1;
     for (const actor of actors) {
-      tick(actor, dt, state, rate);
+      const ov = override && (override.roles === null || override.roles.includes(actor.role)) ? override : null;
+      if (!ov) tick(actor, dt, state, rate);
       actor.animTime += dt * rate;
       actor.rig.root.position.set(actor.x, actor.y, actor.z);
       actor.rig.root.rotation.y = actor.yaw;
-      applyPose(actor.rig, actor.pose, actor.animTime);
+      applyPose(actor.rig, ov ? ov.pose : actor.pose, actor.animTime);
       actor.member.position.set(actor.x, actor.y, actor.z);
       // Тень на снегу сжимается при подъёме по лестнице; в будке — на полу офиса.
       const onUpperFloor = actor.y > LAYOUT.officeFloorY - 0.4;
@@ -1153,6 +1165,9 @@ export function createTeam(): Team {
     group,
     members,
     update,
+    setOverride(pose: ChibiPose, seconds: number, roles?: readonly RoleId[]): void {
+      override = { pose, roles: roles && roles.length > 0 ? roles : null, time: seconds };
+    },
     dispose(): void {
       batch.dispose();
       shadows.dispose();

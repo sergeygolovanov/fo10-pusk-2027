@@ -4,11 +4,14 @@
  */
 import * as THREE from 'three';
 import { SCENES, SNOW } from './data';
+import { QUALITY_PRESET } from './quality';
 
 export interface Snow {
   readonly points: THREE.Points;
   /** intensity > 1 — усиленный снегопад (метель и финал). */
   update(dt: number, elapsed: number, intensity?: number): void;
+  /** Сколько снежинок рисовать (автопонижение качества): остальные прячутся drawRange. */
+  setCount(count: number): void;
   dispose(): void;
 }
 
@@ -52,7 +55,9 @@ function createSnowflakeTexture(): THREE.CanvasTexture {
 
 /** Снегопад: один THREE.Points на SNOW.count частиц, падение с лёгким ветром и зацикливанием. */
 export function createSnow(): Snow {
-  const { count, width, depth, height, size, opacity, color } = SNOW;
+  const { width, depth, height, size, opacity, color } = SNOW;
+  // Объём снега зависит от пресета качества (init.md §13): на мобильных — меньше частиц.
+  const count = Math.max(120, Math.round(QUALITY_PRESET.snowCount));
 
   const positions = new Float32Array(count * 3);
   const speeds = new Float32Array(count);
@@ -120,7 +125,11 @@ export function createSnow(): Snow {
     texture.dispose();
   }
 
-  return { points, update, dispose };
+  function setCount(next: number): void {
+    geometry.setDrawRange(0, Math.min(count, Math.max(0, Math.round(next))));
+  }
+
+  return { points, update, setCount, dispose };
 }
 
 /** Тёмный размытый «блоб» под персонажем — мягкая тень без shadow map (init.md §3). */
@@ -210,10 +219,12 @@ const PARTICLE_BOX = new THREE.BoxGeometry(1, 1, 1);
  * Цвет задаётся на частицу (instanceColor), форма — кубик в духе диорамы.
  */
 export function createVoxelParticlePool(
-  capacity: number,
+  capacityRaw: number,
   material: THREE.Material,
   name = 'voxel-particles',
 ): VoxelParticlePool {
+  // Ёмкость пула масштабируется пресетом качества: на мобильных частиц меньше (init.md §13).
+  const capacity = Math.max(12, Math.round(capacityRaw * QUALITY_PRESET.particleScale));
   const mesh = new THREE.InstancedMesh(PARTICLE_BOX, material, capacity);
   mesh.name = name;
   mesh.frustumCulled = false;

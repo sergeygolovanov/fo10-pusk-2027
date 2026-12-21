@@ -1,18 +1,25 @@
 /**
- * Минимальный HTML-оверлей (init.md §8.4): заголовок, кнопка звука, легенда клавиш.
- * Управление — на 3D-пульте и горячих клавишах; карточка персонажа и подсказки — в interactions.ts.
+ * Минимальный HTML-оверлей (init.md §8.4): заголовок, кнопки звука и открытки,
+ * легенда клавиш. Управление — на 3D-пульте и горячих клавишах; карточка
+ * персонажа и подсказки — в interactions.ts.
  */
 import type { AudioEngine } from './audio';
-import { TEXTS } from './data';
+import { POSTCARD, TEXTS } from './data';
 
-export function createUi(root: HTMLElement, audio: AudioEngine): void {
+export interface UiOptions {
+  /** Кнопка «📸 Открытка»: сохранить PNG-скриншот с подписью. */
+  readonly onPostcard?: () => void;
+}
+
+export function createUi(root: HTMLElement, audio: AudioEngine, options: UiOptions = {}): void {
   root.innerHTML = `
     <header class="hud hud--title">
       <h1>${TEXTS.title}</h1>
       <p>${TEXTS.hint}</p>
     </header>
     <div class="hud hud--actions">
-      <button type="button" class="sound-toggle" aria-pressed="false">🔇 Звук</button>
+      <button type="button" class="hud-button sound-toggle" aria-pressed="false">🔇 Звук</button>
+      <button type="button" class="hud-button postcard-button">${POSTCARD.label}</button>
     </div>
     <footer class="hud hud--keys" aria-label="Горячие клавиши">
       <span><kbd>1</kbd> Сброс</span>
@@ -34,4 +41,10 @@ export function createUi(root: HTMLElement, audio: AudioEngine): void {
   button?.addEventListener('click', () => {
     audio.toggle();
   });
+
+  const postcard = root.querySelector<HTMLButtonElement>('.postcard-button');
+  if (postcard) {
+    postcard.setAttribute('aria-label', POSTCARD.ariaLabel);
+    postcard.addEventListener('click', () => options.onPostcard?.());
+  }
 }

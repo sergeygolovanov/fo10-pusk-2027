@@ -138,6 +138,18 @@ export const INTRO = {
   skipLabel: 'Пропустить →',
   skipHint: 'клик или любая клавиша',
   ariaLabel: 'Заставка',
+  /**
+   * Персональная открытка по ссылке ?to=Имя: строка-приветствие в заставке.
+   * Имя подставляется текстом (никакого HTML), длиннее maxNameLength обрезается.
+   */
+  personal: {
+    /** Имя подставляется перед этой строкой: «Сергей, эта открытка — твоя!» */
+    lineSuffix: ', эта открытка — твоя!',
+    hint: 'С Новым 2027 годом!',
+    maxNameLength: 24,
+  },
+  /** Заставка при prefers-reduced-motion: показывается сразу и закрывается раньше. */
+  reducedDismissSeconds: 6.5,
 } as const;
 
 /**
@@ -1236,4 +1248,155 @@ export const BLOOM = {
   strength: 0.28,
   radius: 0.32,
   threshold: 0.9,
+} as const;
+
+/**
+ * Качество графики (этап 11, init.md §13): пресеты для «ноутбука», встроенной графики
+ * и мобильных. Уровень определяется автоматически (src/quality.ts) и может быть
+ * зафиксирован dev-параметром ?quality=high|medium|low.
+ */
+export const QUALITY = {
+  levels: {
+    /** Ноутбук/десктоп: полный снег, все частицы, bloom, DPR до 2. */
+    high: { snowCount: 2000, particleScale: 1, bloom: true, pixelRatioCap: 2, antialias: true },
+    /** Встроенная графика и планшеты: меньше снега и частиц, DPR до 1.5. */
+    medium: { snowCount: 1300, particleScale: 0.72, bloom: true, pixelRatioCap: 1.5, antialias: true },
+    /** Мобильные: без bloom и сглаживания, DPR до 1.25, лёгкий снег и частицы. */
+    low: { snowCount: 700, particleScale: 0.5, bloom: false, pixelRatioCap: 1.25, antialias: false },
+  },
+  /** Экран уже этого при грубом указателе — мобильный пресет. */
+  mobileMaxSide: 900,
+  /** Мало ядер или памяти — средний пресет даже на десктопе. */
+  weakCores: 4,
+  weakMemoryGb: 4,
+  /** Автопонижение: средний FPS ниже порога дольше autoDowngradeSeconds → низкий пресет. */
+  autoDowngradeFps: 28,
+  autoDowngradeSeconds: 4,
+  /** Окно усреднения FPS в замере производительности (?perf=1). */
+  perfAvgSeconds: 1,
+} as const;
+
+/** Следы персонажей на снегу (пасхалка этапа 11): пул инстансов с затуханием. */
+export const FOOTPRINTS = {
+  capacity: 220,
+  /** Через какое расстояние шага остаётся новый след. */
+  step: 0.66,
+  /** Половина расстояния между следами левой и правой ноги. */
+  side: 0.19,
+  size: 0.3,
+  /** Сколько секунд след тает. */
+  life: 7.5,
+  /** Цвет следа (тень на снегу). */
+  color: 0x7d92bd,
+  opacity: 0.58,
+} as const;
+
+/**
+ * Кот-тимлид (пасхалка, init.md §10): ходит по снегу, спит у ракеты
+ * и иногда ворует мандарин у ёлки. Клик — «мур».
+ */
+export const CAT = {
+  /** Размер вокселя кота в мир. единицах. */
+  voxelSize: 0.1,
+  walkSpeed: 1.35,
+  runSpeed: 2.5,
+  /** Точки прогулки по свободному снегу (XZ). */
+  path: [
+    { x: 2.4, z: 10.6 },
+    { x: 10.4, z: 3.4 },
+    { x: 12.2, z: -6.2 },
+    { x: 4.2, z: -8.4 },
+    { x: -3.6, z: 8.2 },
+    { x: -9.6, z: 16.0 },
+    { x: 1.2, z: 15.6 },
+    { x: 8.0, z: 12.0 },
+  ] as const,
+  /** Где кот спит — у подножия площадки ракеты. */
+  sleepSpot: { x: -1.4, z: 2.9 },
+  /** Куда кот идёт за мандарином и куда его уносит. */
+  stealSpot: { x: 6.6, z: 0.6 },
+  hideSpot: { x: -5.2, z: 13.4 },
+  restSecondsMin: 2.2,
+  restSecondsMax: 4.6,
+  sleepEveryMin: 22,
+  sleepEveryMax: 36,
+  sleepSeconds: 7,
+  stealEveryMin: 28,
+  stealEveryMax: 44,
+  /** Высота облачка над котом. */
+  bubbleAbove: 1.7,
+  hover: 'Кот-тимлид',
+  /** Окрас: рыжий тимлид с кремовым брюшком. */
+  colors: {
+    fur: 0xf0a15a,
+    furDark: 0xcf7735,
+    belly: 0xf6ead2,
+    nose: 0xeb7aa0,
+    eye: 0x1c2233,
+    mandarin: 0xf08a3c,
+    leaf: 0x3f9b5f,
+  },
+  sayings: ['Мур!', 'Мяу.', 'Мррр…', 'Мур-мур-мур', 'Пустите на созвон'],
+  stealToast: 'Кот-тимлид утащил мандарин 🍊',
+  sleepToast: 'Кот-тимлид спит на работе. Как все.',
+} as const;
+
+/** Перетаскиваемый мандарин у ёлки: перетащили — катится по снегу. */
+export const MANDARIN = {
+  voxelSize: 0.16,
+  /** Стартовая точка (XZ) перед ёлкой. */
+  start: { x: 6.1, z: 1.7 },
+  grabRadius: 0.8,
+  /** Высота центра мандарина над снегом (воксельная сфера 5×5×5). */
+  height: 0.34,
+  /** Трение при катании. */
+  friction: 2.2,
+  stopSpeed: 0.14,
+  /** Потолок скорости броска — чтобы мандарин не улетал через всю диораму. */
+  maxSpeed: 11,
+  /** Границы катания внутри основания. */
+  bounds: { minX: -17.4, maxX: 17.4, minZ: -15.6, maxZ: 17.2 },
+  hover: 'Мандарин',
+  toastGrab: 'Мандарин. Тянуть мышкой — покатится 🍊',
+  toastRoll: 'Мандарин укатился 🍊',
+} as const;
+
+/**
+ * «УЛУЧШИТЬ» три раза подряд → «Деплой в прод» (пасхалка этапа 11):
+ * ломается всё сразу — ракета, marketplace, PP20 и tariff, тестеры ликуют.
+ */
+export const DEPLOY = {
+  presses: 3,
+  /** Нажатия должны уложиться в это окно, секунды. */
+  windowSeconds: 12,
+  cheerSeconds: 4.5,
+  toast: [
+    'Деплой в прод! 🚀 Сломалось всё сразу — как и планировали',
+    'Деплой в прод в пятницу. Классика',
+    'Деплой в прод! Тестеры ликуют, остальные ищут откат',
+  ] as const,
+} as const;
+
+/** Konami-код (↑↑↓↓←→←→BA): вся команда танцует 10 секунд. */
+export const KONAMI = {
+  sequence: ['ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ArrowLeft', 'ArrowRight', 'b', 'a'] as const,
+  danceSeconds: 10,
+  toast: 'Konami-код! Вся команда танцует 🕺',
+} as const;
+
+/** Кнопка «📸 Открытка»: PNG-скриншот сцены с подписью «ФО10 · 2027». */
+export const POSTCARD = {
+  label: '📸 Открытка',
+  ariaLabel: 'Сохранить открытку картинкой',
+  title: 'ФО10 · 2027',
+  subtitle: 'Пуск 2027 · интерактивная воксельная открытка',
+  forPrefix: 'Для: ',
+  fileName: 'fo10-pusk-2027.png',
+  toast: 'Открытка сохранена 📸',
+  /** Высота плашки с подписью под сценой, px. */
+  bandHeight: 104,
+  pad: 26,
+  background: '#0d1424',
+  accent: '#f2c14e',
+  muted: '#a9b6d3',
 } as const;

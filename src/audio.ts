@@ -40,6 +40,10 @@ export interface AudioEngine {
   pop(): void;
   boing(): void;
   sparkle(): void;
+  /** Кот-тимлид: урчание при клике. */
+  purr(): void;
+  /** «Деплой в прод»: сирена и грохот. */
+  deploy(): void;
   dispose(): void;
 }
 
@@ -461,6 +465,31 @@ export function createAudio(): AudioEngine {
       [1046.5, 1318.51, 1567.98, 2093].forEach((freq, index) => {
         tone(c, { freq, type: 'triangle', at: index * 0.05, dur: 0.12, gain: 0.07 });
       });
+    },
+    purr(): void {
+      const c = ready();
+      if (!c) return;
+      // Низкое урчание: быстрые короткие тоны вместо трели.
+      for (let i = 0; i < 11; i += 1) {
+        tone(c, {
+          freq: 72 + (i % 2) * 20,
+          freqEnd: 64 + (i % 2) * 20,
+          type: 'sawtooth',
+          at: i * 0.07,
+          dur: 0.075,
+          gain: 0.055,
+        });
+      }
+      noise(c, { dur: 0.55, gain: 0.03, filter: 'lowpass', freq: 340, attack: 0.12 });
+    },
+    deploy(): void {
+      const c = ready();
+      if (!c) return;
+      // Сирена «прод упал» и грохот обвала.
+      tone(c, { freq: 760, freqEnd: 380, type: 'sawtooth', dur: 0.45, gain: 0.12 });
+      tone(c, { freq: 760, freqEnd: 380, type: 'sawtooth', at: 0.45, dur: 0.45, gain: 0.12 });
+      noise(c, { at: 0.9, dur: 0.8, gain: 0.3, filter: 'lowpass', freq: 1600, freqEnd: 180 });
+      tone(c, { at: 0.9, freq: 160, freqEnd: 45, type: 'sawtooth', dur: 0.6, gain: 0.2 });
     },
     dispose(): void {
       enabled = false;

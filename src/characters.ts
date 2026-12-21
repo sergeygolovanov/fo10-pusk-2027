@@ -8,6 +8,10 @@ import { CHARACTER_SCALE, PALETTE, type ChibiConfig, type HandItem, type Headgea
 
 const UNIT_BOX = new THREE.BoxGeometry(1, 1, 1);
 
+/** prefers-reduced-motion: отключаем моргание глаз (остальные анимации — в позах команды). */
+const REDUCED_MOTION =
+  typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
 // Пропорции чиби в локальных вокселях: рост ~13,3, голова ~1/3 роста.
 const LEG_HEIGHT = 3.2;
 const TORSO_Y = 3.2;
@@ -762,6 +766,7 @@ export function applyPose(rig: ChibiRig, pose: ChibiPose, t: number): void {
   }
 
   // Моргание примерно раз в 3,6 с (в панике глаза широко открыты).
-  const blink = pose !== 'panic' && pose !== 'sitPanic' && t % 3.6 < 0.13 ? 0.12 : 1;
+  // При prefers-reduced-motion моргание отключаем — глаза всегда открыты.
+  const blink = !REDUCED_MOTION && pose !== 'panic' && pose !== 'sitPanic' && t % 3.6 < 0.13 ? 0.12 : 1;
   for (const eye of rig.eyeGroups) eye.scale.y = blink;
 }

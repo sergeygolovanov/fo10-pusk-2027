@@ -9,11 +9,13 @@
  */
 import * as THREE from 'three';
 import type { AudioEngine } from './audio';
-import { CLICKS, EVENTS, PALETTE, TEAM_CARDS, type RoleId } from './data';
+import type { CatView } from './cat';
+import { CAT, CLICKS, EVENTS, MANDARIN, PALETTE, TEAM_CARDS, type RoleId } from './data';
 import type { CollapseHandle } from './diorama/collapse';
 import { LAYOUT } from './diorama/layout';
 import type { TreeHandle } from './diorama/tree';
 import { createVoxelParticlePool } from './effects';
+import type { MandarinView } from './mandarin';
 import type { GameState } from './state';
 import type { TeamMember } from './team';
 
@@ -29,7 +31,9 @@ export type PickKind =
   | 'sound'
   | 'market'
   | 'pp20'
-  | 'tariff';
+  | 'tariff'
+  | 'cat'
+  | 'mandarin';
 
 export interface InteractionDeps {
   readonly camera: THREE.PerspectiveCamera;
@@ -49,10 +53,20 @@ export interface InteractionDeps {
   readonly pp20?: CollapseHandle;
   /** Луноход «tariff»: клик по нему рассыпает его на кубики и собирает обратно. */
   readonly tariff?: CollapseHandle;
+  /** Кот-тимлид: клик — «мур». */
+  readonly cat?: CatView;
+  /** Перетаскиваемый мандарин: тянем мышкой, отпускаем — катится. */
+  readonly mandarin?: MandarinView;
+  /** Камера OrbitControls: на время перетаскивания мандарина вращение отключается. */
+  readonly controls?: { enabled: boolean };
 }
 
 export interface InteractionsView {
   readonly group: THREE.Group;
+  /** Всплывающая фраза: без координат — по центру экрана. */
+  toast(text: string, x?: number, y?: number): void;
+  /** Всплывающая фраза над точкой сцены (x, z) на высоте height. */
+  toastAbove(text: string, x: number, z: number, height?: number): void;
   update(dt: number, state: Readonly<GameState>): void;
   dispose(): void;
 }
@@ -80,6 +94,8 @@ interface Toast {
 
 const PULT_CLICK_MOVE_PX = CLICKS.clickMaxMovePx;
 const PULT_CLICK_MS = CLICKS.clickMaxMs;
+/** prefers-reduced-motion: всплывающие фразы не подпрыгивают, а только тают. */
+const REDUCED_MOTION = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 function pickColor(list: readonly number[], fallback: number): number {
   return list[Math.floor(Math.random() * list.length)] ?? fallback;
@@ -123,6 +139,16 @@ export function createInteractions(deps: InteractionDeps): InteractionsView {
     const mesh = new THREE.Mesh(geometry, proxyMat);
     mesh.position.set(x, y, z);
     addProxy(kind, mesh);
+  };
+
+  /**
+   * Прокси, который живёт в чужой группе (мандарин сам двигается и вращается):
+   * только регистрируем для raycast, не перевешиваем в группу взаимодействий.
+   */
+  const addExternalProxy = (kind: PickKind, object: THREE.Mesh): void => {
+    object.userData.pickKind = kind;
+    object.userData.memberIndex = -1;
+    proxies.push(object);
   };
 
   // Персонажи: по сфере на каждого, позиции обновляются каждый кадр.
@@ -180,6 +206,13 @@ export function createInteractions(deps: InteractionDeps): InteractionsView {
   boxProxy('pp20', 4.2, 3.2, 3.4, scrapSpot.x - 1.5, 1.6, scrapSpot.z - 0.4);
   const tariffSpot = LAYOUT.tariff;
   boxProxy('tariff', 4.2, 3.6, 2.8, tariffSpot.x, 1.8, tariffSpot.z);
+
+  // Кот-тимлид: сфера следует за котом каждый кадр (как у персонажей).
+  const catGeo = track(new THREE.SphereGeometry(1.0, 10, 8));
+  const catProxy = new THREE.Mesh(catGeo, proxyMat);
+  addProxy('cat', catProxy);
+  // Мандарин: его собственный невидимый прокси уже прикреплён к группе мандарина.
+  if (deps.mandarin) addExternalProxy('mandarin', deps.mandarin.proxy);
 
   // -------------------------------------------------------------------------
   // Частицы пасхалок: звёздный дождь с луны и пузырьки кулера
@@ -269,6 +302,35 @@ export function createInteractions(deps: InteractionDeps): InteractionsView {
   let fenceToggle = false;
   let lastState: Readonly<GameState> = getState();
 
+  /** Плоскость катания мандарина — горизонталь на высоте его центра. */
+  const dragPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -MANDARIN.height);
+  const dragPoint = new THREE.Vector3();
+
+  interface DragState {
+    readonly pointerId: number;
+    /** Пиксели нажатия — чтобы отличить клик от перетаскивания. */
+    readonly startX: number;
+    readonly startY: number;
+    lastX: number;
+    lastZ: number;
+    vx: number;
+    vz: number;
+    lastTime: number;
+  }
+  let drag: DragState | null = null;
+
+  /** Точка под курсором на плоскости катания (XZ) — null, если луч не попадает. */
+  const pointOnSnow = (clientX: number, clientY: number): THREE.Vector3 | null => {
+    const rect = domElement.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return null;
+    pointerNdc.set(
+      ((clientX - rect.left) / rect.width) * 2 - 1,
+      -(((clientY - rect.top) / rect.height) * 2 - 1),
+    );
+    raycaster.setFromCamera(pointerNdc, camera);
+    return raycaster.ray.intersectPlane(dragPlane, dragPoint) ? dragPoint.clone() : null;
+  };
+
   const pickAt = (clientX: number, clientY: number): { hit: PickHit | null; blockedByPult: boolean } => {
     const rect = domElement.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) return { hit: null, blockedByPult: false };
@@ -296,6 +358,10 @@ export function createInteractions(deps: InteractionDeps): InteractionsView {
       case 'member':
         // В подсказке при наведении — только имя персонажа, без роли.
         return members[hit.memberIndex]?.name ?? null;
+      case 'cat':
+        return CAT.hover;
+      case 'mandarin':
+        return MANDARIN.hover;
       case 'backlog':
         return `${CLICKS.hover.backlogPrefix}${state.counters.ideas}`;
       case 'tree':
@@ -471,6 +537,20 @@ export function createInteractions(deps: InteractionDeps): InteractionsView {
     };
   };
 
+  /** Всплывающая фраза снаружи (deploy.ts, кот): без координат — по центру экрана. */
+  const toast = (text: string, x?: number, y?: number): void => {
+    if (x === undefined || y === undefined) {
+      showToast(text, window.innerWidth / 2, window.innerHeight * 0.42);
+      return;
+    }
+    showToast(text, x, y);
+  };
+
+  const toastAbove = (text: string, x: number, z: number, height = 2.2): void => {
+    const p = projectToScreen(x, height, z);
+    showToast(text, p.sx, p.sy);
+  };
+
   const updateCardPosition = (): void => {
     if (cardMode === 'none') return;
     if (cardMode === 'member') {
@@ -626,6 +706,24 @@ export function createInteractions(deps: InteractionDeps): InteractionsView {
         showToast(wasOn ? CLICKS.sound.toastOff : CLICKS.sound.toastOn, sx, sy);
         break;
       }
+      case 'cat': {
+        const cat = deps.cat;
+        if (!cat) break;
+        // Кот-тимлид «муркает»: урчание и реплика над ним.
+        const text = cat.purr();
+        const [sx, sy] = proj(cat.position.x, CAT.bubbleAbove, cat.position.z);
+        showToast(text, sx, sy);
+        break;
+      }
+      case 'mandarin': {
+        deps.audio?.pop();
+        const spot = deps.mandarin?.position;
+        const [sx, sy] = spot
+          ? proj(spot.x, MANDARIN.height + 1.1, spot.z)
+          : ([window.innerWidth / 2, window.innerHeight * 0.45] as const);
+        showToast(MANDARIN.toastGrab, sx, sy);
+        break;
+      }
     }
   };
 
@@ -634,11 +732,49 @@ export function createInteractions(deps: InteractionDeps): InteractionsView {
     pointerX = event.clientX;
     pointerY = event.clientY;
     down = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, time: performance.now() };
+
+    // Мандарин: сразу берём его «в руку» и отключаем вращение камеры на время перетаскивания.
+    const mandarin = deps.mandarin;
+    if (!mandarin || drag) return;
+    const picked = pickAt(event.clientX, event.clientY);
+    if (picked.blockedByPult || picked.hit?.kind !== 'mandarin') return;
+    const point = pointOnSnow(event.clientX, event.clientY);
+    if (!point) return;
+    drag = {
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      lastX: point.x,
+      lastZ: point.z,
+      vx: 0,
+      vz: 0,
+      lastTime: performance.now(),
+    };
+    if (deps.controls) deps.controls.enabled = false;
+    domElement.style.cursor = 'grabbing';
+    hovered = null;
+    refreshTip();
   };
 
   const onPointerMove = (event: PointerEvent): void => {
     pointerX = event.clientX;
     pointerY = event.clientY;
+    if (drag && event.pointerId === drag.pointerId) {
+      const point = pointOnSnow(event.clientX, event.clientY);
+      if (point) {
+        const now = performance.now();
+        const dtMs = Math.max(1, now - drag.lastTime);
+        const instVx = ((point.x - drag.lastX) / dtMs) * 1000;
+        const instVz = ((point.z - drag.lastZ) / dtMs) * 1000;
+        drag.vx = drag.vx * 0.5 + instVx * 0.5;
+        drag.vz = drag.vz * 0.5 + instVz * 0.5;
+        drag.lastX = point.x;
+        drag.lastZ = point.z;
+        drag.lastTime = now;
+        deps.mandarin?.dragTo(point.x, point.z);
+      }
+      return;
+    }
     if (down && event.pointerId === down.pointerId) {
       const moved = Math.hypot(event.clientX - down.x, event.clientY - down.y);
       if (moved > PULT_CLICK_MOVE_PX) {
@@ -670,6 +806,33 @@ export function createInteractions(deps: InteractionDeps): InteractionsView {
   const onPointerUp = (event: PointerEvent): void => {
     pointerX = event.clientX;
     pointerY = event.clientY;
+    if (drag && event.pointerId === drag.pointerId) {
+      const finished = drag;
+      drag = null;
+      if (deps.controls) deps.controls.enabled = true;
+      if (domElement.style.cursor === 'grabbing') domElement.style.cursor = '';
+      const moved = Math.hypot(event.clientX - finished.startX, event.clientY - finished.startY);
+      down = null;
+      if (moved <= PULT_CLICK_MOVE_PX) {
+        // Это был клик, а не бросок: подсказка и мандарин на месте.
+        deps.mandarin?.release(0, 0);
+        handleClick({ kind: 'mandarin', memberIndex: -1, point: new THREE.Vector3() }, getState());
+      } else {
+        deps.mandarin?.release(finished.vx, finished.vz);
+        if (Math.hypot(finished.vx, finished.vz) > 1.5) {
+          deps.audio?.pop();
+          const spot = deps.mandarin?.position;
+          if (spot) toastAbove(MANDARIN.toastRoll, spot.x, spot.z, MANDARIN.height + 1.1);
+        }
+      }
+      if (event.pointerType !== 'touch') {
+        const picked = pickAt(event.clientX, event.clientY);
+        hovered = picked.blockedByPult ? null : picked.hit;
+        if (hovered) domElement.style.cursor = 'pointer';
+        refreshTip();
+      }
+      return;
+    }
     if (down && event.pointerId === down.pointerId) {
       const elapsed = performance.now() - down.time;
       const moved = Math.hypot(event.clientX - down.x, event.clientY - down.y);
@@ -688,8 +851,14 @@ export function createInteractions(deps: InteractionDeps): InteractionsView {
   };
 
   const onPointerCancel = (): void => {
+    if (drag) {
+      drag = null;
+      if (deps.controls) deps.controls.enabled = true;
+      deps.mandarin?.release(0, 0);
+    }
     down = null;
     hovered = null;
+    if (domElement.style.cursor === 'grabbing') domElement.style.cursor = '';
     refreshTip();
   };
 
@@ -732,6 +901,8 @@ export function createInteractions(deps: InteractionDeps): InteractionsView {
       if (!member || !mesh) continue;
       mesh.position.set(member.position.x, member.position.y + 1.25, member.position.z);
     }
+    // Кот-тимлид гуляет — его прокси едет за ним.
+    if (deps.cat) catProxy.position.set(deps.cat.position.x, 0.55, deps.cat.position.z);
 
     // Лёгкое мерцание гирлянды при наведении на ёлку (init.md §8.3).
     if (hovered?.kind === 'tree') {
@@ -756,21 +927,23 @@ export function createInteractions(deps: InteractionDeps): InteractionsView {
 
     // Всплывающие фразы: поднимаются вверх и тают.
     for (let i = toasts.length - 1; i >= 0; i -= 1) {
-      const toast = toasts[i];
-      if (!toast) continue;
-      toast.life -= dt;
-      if (toast.life <= 0) {
-        toast.el.remove();
+      const item = toasts[i];
+      if (!item) continue;
+      item.life -= dt;
+      if (item.life <= 0) {
+        item.el.remove();
         toasts.splice(i, 1);
         continue;
       }
-      const k = 1 - toast.life / toast.total;
-      toast.el.style.transform = `translate(-50%, calc(-50% - ${(k * 34).toFixed(1)}px))`;
-      toast.el.style.opacity = String(Math.min(1, (1 - k) * 2.4));
+      const k = 1 - item.life / item.total;
+      // При prefers-reduced-motion фраза не уезжает вверх — только гаснет.
+      const rise = REDUCED_MOTION ? 0 : k * 34;
+      item.el.style.transform = `translate(-50%, calc(-50% - ${rise.toFixed(1)}px))`;
+      item.el.style.opacity = String(Math.min(1, (1 - k) * 2.4));
     }
-    for (const toast of toasts) {
-      toast.el.style.left = `${Math.min(Math.max(10, toast.x), window.innerWidth - 10)}px`;
-      toast.el.style.top = `${Math.min(Math.max(10, toast.y), window.innerHeight - 10)}px`;
+    for (const item of toasts) {
+      item.el.style.left = `${Math.min(Math.max(10, item.x), window.innerWidth - 10)}px`;
+      item.el.style.top = `${Math.min(Math.max(10, item.y), window.innerHeight - 10)}px`;
     }
 
     pool.update(dt);
@@ -778,6 +951,8 @@ export function createInteractions(deps: InteractionDeps): InteractionsView {
 
   return {
     group,
+    toast,
+    toastAbove,
     update,
     dispose(): void {
       domElement.removeEventListener('pointerdown', onPointerDown);

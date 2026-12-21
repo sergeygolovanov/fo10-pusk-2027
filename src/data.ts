@@ -930,6 +930,33 @@ export const CLICKS = {
     toastCollapse: 'Бабах! Marketplace рассыпался 💥',
     toastCollect: 'Собираем marketplace по кубикам ✨',
   },
+  /** Клик по PP20: монстр рассыпается на кубики и собирается через 5–8 секунд. */
+  pp20: {
+    hoverCollapse: 'Развалить PP20',
+    hoverCollect: 'Собрать PP20',
+    hoverBusy: 'PP20 собирается…',
+    toastCollapse: [
+      'Зовите Эльдара! 💥',
+      'Ну всё, сломали…',
+      'Оно само! Честное слово.',
+      'Так и было задумано. Наверное.',
+      'PP20 снова развалился. Классика.',
+    ],
+    toastCollect: ['Собираем PP20 по кубикам ✨', 'Эльдар уже чинит 🧰', 'Обратно в кучку…'],
+  },
+  /** Клик по tariff: луноход рассыпается на кубики и собирается через 5–8 секунд. */
+  tariff: {
+    hoverCollapse: 'Развалить tariff',
+    hoverCollect: 'Собрать tariff',
+    hoverBusy: 'tariff собирается…',
+    toastCollapse: [
+      'Зовите Эльдара! Луноход развалился 💥',
+      'Всё сломали… даже луноход.',
+      'Колёса отдельно, корпус отдельно.',
+      'Это был тестовый запуск!',
+    ],
+    toastCollect: ['Собираем tariff по кубикам ✨', 'Эльдар прикрутил колёса 🧰'],
+  },
   hover: {
     backlogPrefix: 'Ящик BACKLOG · идей: ',
     tree: 'Ёлка',
@@ -1089,12 +1116,10 @@ export const TEAM_CARDS = {
 } as const;
 
 /**
- * Кнопка «БАХ!» у ракеты «marketplace»: рассыпает её на воксельные кубики,
- * через 5–10 секунд кубики слетаются обратно.
+ * Рассыпание воксельных сооружений на кубики (marketplace, PP20, tariff):
+ * общая физика полёта, отскоков и сборки обратно.
  */
-export const MARKETPLACE = {
-  reassembleMin: 5,
-  reassembleMax: 10,
+export const COLLAPSE = {
   gravity: 14,
   bounce: 0.42,
   /** Длительность сборки кубиков обратно (сек) и разброс задержек по высоте. */
@@ -1105,7 +1130,18 @@ export const MARKETPLACE = {
   /** Скорость разлёта кубиков. */
   burstOut: [0.8, 2.8] as const,
   burstUp: [1.2, 4.0] as const,
-  centerY: 1.9,
+} as const;
+
+/** Кнопка «БАХ!» у ракеты «marketplace»: рассыпает её на кубики, через 5–10 секунд они слетаются обратно. */
+export const MARKETPLACE = {
+  reassembleMin: 5,
+  reassembleMax: 10,
+} as const;
+
+/** Клик по PP20 или tariff: рассыпаются на кубики и собираются обратно через 5–8 секунд. */
+export const SCRAP_COLLAPSE = {
+  reassembleMin: 5,
+  reassembleMax: 8,
 } as const;
 
 /**

@@ -98,6 +98,7 @@ const events = createEventScheduler({
   },
   forceKind: forcedEvent,
   audio,
+  pp20: diorama.pp20,
 });
 view.scene.add(events.group);
 
@@ -116,6 +117,8 @@ const interactions = createInteractions({
   audio,
   onMemberClick: (memberIndex) => sayings.say(memberIndex),
   marketplace: diorama.marketplace,
+  pp20: diorama.pp20,
+  tariff: diorama.tariff,
 });
 view.scene.add(interactions.group);
 
@@ -199,6 +202,8 @@ function frame(now: number): void {
   diorama.tree.update(dt, elapsed);
   diorama.office.setSound(audio.enabled, elapsed);
   diorama.marketplace.update(dt);
+  diorama.pp20.update(dt);
+  diorama.tariff.update(dt);
   finale.update(dt, state, elapsed);
   board.update(state, elapsed);
   pult.update(dt, state);

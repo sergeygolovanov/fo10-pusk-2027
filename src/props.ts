@@ -8,6 +8,7 @@
 import * as THREE from 'three';
 import { buildBase, buildRepairPad, buildSky } from './diorama/base';
 import { buildClutter } from './diorama/clutter';
+import type { CollapseHandle } from './diorama/collapse';
 import { buildFence, type FenceHandle } from './diorama/fence';
 import { createKit } from './diorama/kit';
 import { LAYOUT, SIZE } from './diorama/layout';
@@ -41,6 +42,10 @@ export interface Diorama {
   readonly office: OfficeHandle;
   /** Ракета «marketplace»: кнопка «БАХ!» рассыпает её на кубики, потом собирает обратно. */
   readonly marketplace: MarketplaceHandle;
+  /** Монстр «PP20»: клик по нему рассыпает его на кубики, через 5–8 с собирается обратно. */
+  readonly pp20: CollapseHandle;
+  /** Луноход «tariff»: клик по нему рассыпает его на кубики, через 5–8 с собирается обратно. */
+  readonly tariff: CollapseHandle;
   dispose(): void;
 }
 
@@ -57,10 +62,10 @@ export function createDiorama(): Diorama {
   const fence = buildFence(kit);
   const office = buildOffice(kit);
   const tree = buildTree(kit);
-  buildScrap(kit);
+  const pp20 = buildScrap(kit);
   const marketplace = buildMarketplace(kit);
   buildMarketButton(kit);
-  buildTariff(kit);
+  const tariff = buildTariff(kit);
   buildBacklog(kit);
   buildCoffee(kit);
   buildEntrance(kit);
@@ -75,6 +80,8 @@ export function createDiorama(): Diorama {
     tree,
     office,
     marketplace,
+    pp20,
+    tariff,
     dispose(): void {
       for (const dispose of disposers) dispose();
       disposers.length = 0;

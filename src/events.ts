@@ -11,6 +11,7 @@
 import * as THREE from 'three';
 import type { AudioEngine } from './audio';
 import { EVENTS, PALETTE, TIMINGS } from './data';
+import type { CollapseHandle } from './diorama/collapse';
 import { LAYOUT, REPAIR_PAD } from './diorama/layout';
 import type { OfficeHandle } from './diorama/office';
 import { createSpeechBubble, createVoxelParticlePool } from './effects';
@@ -40,6 +41,8 @@ export interface EventDeps {
   readonly forceKind?: EventKind | null;
   /** Звук (этап 10): событие озвучивается, если звук включён. */
   readonly audio?: AudioEngine;
+  /** PP20: пока монстр рассыпан на кубики, дымок не идёт. */
+  readonly pp20?: CollapseHandle;
 }
 
 export type EventKind = 'backlog' | 'bosses' | 'marketplace' | 'nozzle' | 'blizzard' | 'idea';
@@ -447,6 +450,8 @@ export function createEventScheduler(deps: EventDeps): EventScheduler {
     pp20Timer -= dt;
     if (pp20Timer > 0) return;
     pp20Timer = EVENTS.pp20SmokeEvery;
+    // Рассыпанный на кубики PP20 не дымит — дождётся сборки.
+    if (deps.pp20 && deps.pp20.phase() !== 'intact') return;
     const p = LAYOUT.pp20Smoke;
     for (let i = 0; i < EVENTS.pp20SmokePuffs; i += 1) {
       spawnSmoke(

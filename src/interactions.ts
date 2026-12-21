@@ -10,8 +10,8 @@
 import * as THREE from 'three';
 import type { AudioEngine } from './audio';
 import { CLICKS, EVENTS, PALETTE, TEAM_CARDS, type RoleId } from './data';
+import type { CollapseHandle } from './diorama/collapse';
 import { LAYOUT } from './diorama/layout';
-import type { MarketplaceHandle } from './diorama/scrap';
 import type { TreeHandle } from './diorama/tree';
 import { createVoxelParticlePool } from './effects';
 import type { GameState } from './state';
@@ -27,7 +27,9 @@ export type PickKind =
   | 'fence'
   | 'cooler'
   | 'sound'
-  | 'market';
+  | 'market'
+  | 'pp20'
+  | 'tariff';
 
 export interface InteractionDeps {
   readonly camera: THREE.PerspectiveCamera;
@@ -42,7 +44,11 @@ export interface InteractionDeps {
   /** Клик по персонажу: он говорит случайную фразу своей роли (sayings.say). */
   readonly onMemberClick?: (memberIndex: number) => void;
   /** Ракета «marketplace»: кнопка «БАХ!» рассыпает её на кубики и собирает обратно. */
-  readonly marketplace?: MarketplaceHandle;
+  readonly marketplace?: CollapseHandle;
+  /** Монстр «PP20»: клик по нему рассыпает его на кубики и собирает обратно. */
+  readonly pp20?: CollapseHandle;
+  /** Луноход «tariff»: клик по нему рассыпает его на кубики и собирает обратно. */
+  readonly tariff?: CollapseHandle;
 }
 
 export interface InteractionsView {
@@ -77,6 +83,11 @@ const PULT_CLICK_MS = CLICKS.clickMaxMs;
 
 function pickColor(list: readonly number[], fallback: number): number {
   return list[Math.floor(Math.random() * list.length)] ?? fallback;
+}
+
+/** Случайная шуточная строка из набора (например, сообщение при рассыпании PP20). */
+function pickLine(list: readonly string[]): string {
+  return list[Math.floor(Math.random() * list.length)] ?? '';
 }
 
 function rand(min: number, max: number): number {
@@ -164,6 +175,11 @@ export function createInteractions(deps: InteractionDeps): InteractionsView {
     marketSpot.y + 0.56,
     marketSpot.z + Math.cos(marketSpot.yaw) * 0.32,
   );
+  // Монстр «PP20» и луноход «tariff»: клик по самому сооружению рассыпает его на кубики.
+  const scrapSpot = LAYOUT.scrap;
+  boxProxy('pp20', 4.2, 3.2, 3.4, scrapSpot.x - 1.5, 1.6, scrapSpot.z - 0.4);
+  const tariffSpot = LAYOUT.tariff;
+  boxProxy('tariff', 4.2, 3.6, 2.8, tariffSpot.x, 1.8, tariffSpot.z);
 
   // -------------------------------------------------------------------------
   // Частицы пасхалок: звёздный дождь с луны и пузырьки кулера
@@ -299,6 +315,18 @@ export function createInteractions(deps: InteractionDeps): InteractionsView {
         if (phase === 'intact') return CLICKS.market.hoverCollapse;
         if (phase === 'collapsed') return CLICKS.market.hoverCollect;
         return CLICKS.market.hoverBusy;
+      }
+      case 'pp20': {
+        const phase = deps.pp20?.phase() ?? 'intact';
+        if (phase === 'intact') return CLICKS.pp20.hoverCollapse;
+        if (phase === 'collapsed') return CLICKS.pp20.hoverCollect;
+        return CLICKS.pp20.hoverBusy;
+      }
+      case 'tariff': {
+        const phase = deps.tariff?.phase() ?? 'intact';
+        if (phase === 'intact') return CLICKS.tariff.hoverCollapse;
+        if (phase === 'collapsed') return CLICKS.tariff.hoverCollect;
+        return CLICKS.tariff.hoverBusy;
       }
       case 'moon':
         return null;
@@ -561,6 +589,27 @@ export function createInteractions(deps: InteractionDeps): InteractionsView {
         showToast(before === 'intact' ? CLICKS.market.toastCollapse : CLICKS.market.toastCollect, sx, sy);
         break;
       }
+      case 'pp20':
+      case 'tariff': {
+        const isPp20 = hit.kind === 'pp20';
+        const handle = isPp20 ? deps.pp20 : deps.tariff;
+        const copy = isPp20 ? CLICKS.pp20 : CLICKS.tariff;
+        if (!handle) break;
+        const before = handle.phase();
+        if (before === 'assembling') break;
+        handle.press();
+        if (before === 'intact') deps.audio?.crash();
+        else {
+          deps.audio?.pop();
+          deps.audio?.chime();
+        }
+        const px = isPp20 ? LAYOUT.scrap.x - 1.5 : LAYOUT.tariff.x;
+        const py = isPp20 ? 3.2 : 4.1;
+        const pz = isPp20 ? LAYOUT.scrap.z - 0.4 : LAYOUT.tariff.z;
+        const [sx, sy] = proj(px, py, pz);
+        showToast(before === 'intact' ? pickLine(copy.toastCollapse) : pickLine(copy.toastCollect), sx, sy);
+        break;
+      }
       case 'sound': {
         const wasOn = deps.audio?.enabled ?? false;
         if (deps.audio) {
@@ -688,7 +737,15 @@ export function createInteractions(deps: InteractionDeps): InteractionsView {
     if (hovered?.kind === 'tree') {
       tree.pulseFlash(CLICKS.treeHoverPulseSeconds, CLICKS.treeHoverStrength);
     }
-    if (hovered?.kind === 'backlog' || hovered?.kind === 'sound' || hovered?.kind === 'market') refreshTip();
+    if (
+      hovered?.kind === 'backlog' ||
+      hovered?.kind === 'sound' ||
+      hovered?.kind === 'market' ||
+      hovered?.kind === 'pp20' ||
+      hovered?.kind === 'tariff'
+    ) {
+      refreshTip();
+    }
 
     // Карточка: таймер жизни и следование за 3D-точкой.
     if (cardMode !== 'none') {

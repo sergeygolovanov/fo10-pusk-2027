@@ -25,18 +25,28 @@ export interface SnowballDeps {
   readonly mandarin?: { readonly position: THREE.Vector3; release(vx: number, vz: number): void };
   /** Всплывающая фраза над точкой сцены (кот: «Мяу!»). */
   readonly onEvent?: (text: string, x: number, z: number) => void;
+  /** Бросили снежок (счётчик на табло). */
+  readonly onThrow?: () => void;
+  /** Снежок задел героя (счётчик попаданий). */
+  readonly onHit?: () => void;
+  /** Команда начала кидать снежки в ответ. */
+  readonly onRetaliate?: (text: string) => void;
 }
 
 export interface SnowballsView {
   readonly group: THREE.Group;
   /** Клик по снегу: бросок к точке под курсором. false — мимо (небо) или ещё не остыло. */
   throwAt(clientX: number, clientY: number): boolean;
+  /** Большой плюх в точке (снежный ком): брызги и реакция окружения. */
+  splatAt(x: number, y: number, z: number, count?: number): void;
   update(dt: number): void;
   dispose(): void;
 }
 
 interface Ball {
   active: boolean;
+  /** Ответный снежок летит в зрителя — героев не задевает, в конце «плюхает» в экран. */
+  returning: boolean;
   x: number;
   y: number;
   z: number;
@@ -74,6 +84,7 @@ export function createSnowballs(deps: SnowballDeps): SnowballsView {
 
   const balls: Ball[] = Array.from({ length: SNOWBALL.maxActive }, () => ({
     active: false,
+    returning: false,
     x: 0,
     y: 0,
     z: 0,
@@ -95,9 +106,14 @@ export function createSnowballs(deps: SnowballDeps): SnowballsView {
   const target = new THREE.Vector3();
   let cooldown = 0;
 
+  /** Ответка: времена попаданий в окне, таймеры перестрелки. */
+  const hitTimes: number[] = [];
+  let retaliateLeft = 0;
+  let retaliateTimer = 0;
+
   /** Крошка снега в точке плюха. */
-  const splatAt = (x: number, y: number, z: number): void => {
-    for (let i = 0; i < SNOWBALL.splatParticles; i += 1) {
+  const splatAt = (x: number, y: number, z: number, count: number = SNOWBALL.splatParticles): void => {
+    for (let i = 0; i < count; i += 1) {
       const angle = rand(0, Math.PI * 2);
       const kick = rand(1.1, 3.4);
       splat.spawn({
@@ -119,6 +135,34 @@ export function createSnowballs(deps: SnowballDeps): SnowballsView {
     }
   };
 
+  /** «Снежок в экран»: белое пятно на оверлее, когда ответный снежок долетел до зрителя. */
+  const screenSplat = (): void => {
+    const el = document.createElement('div');
+    el.className = 'snow-hit';
+    const size = Math.round(rand(90, 170));
+    el.style.width = `${size}px`;
+    el.style.height = `${size}px`;
+    el.style.left = `${rand(6, 94).toFixed(1)}%`;
+    el.style.top = `${rand(6, 94).toFixed(1)}%`;
+    document.body.appendChild(el);
+    window.setTimeout(() => el.remove(), SNOWBALL.screenSplatSeconds * 1000);
+  };
+
+  /** Засчитать попадание; набралось достаточно — команда отвечает снежками. */
+  const recordHit = (): void => {
+    deps.onHit?.();
+    const now = performance.now();
+    hitTimes.push(now);
+    const cutoff = now - SNOWBALL.retaliateWindowSeconds * 1000;
+    while (hitTimes.length > 0 && (hitTimes[0] ?? 0) < cutoff) hitTimes.shift();
+    if (retaliateLeft <= 0 && hitTimes.length >= SNOWBALL.retaliateAfter) {
+      hitTimes.length = 0;
+      retaliateLeft = SNOWBALL.retaliateSeconds;
+      retaliateTimer = 0.35;
+      deps.onRetaliate?.(pickLine(SNOWBALL.retaliatePhrases));
+    }
+  };
+
   /** Реакция окружения на плюх: герой рядом, кот, мандарин. */
   const reactAround = (x: number, z: number): void => {
     let nearest = -1;
@@ -133,6 +177,7 @@ export function createSnowballs(deps: SnowballDeps): SnowballsView {
     if (nearest >= 0 && best <= SNOWBALL.reactRadius) {
       deps.react(nearest);
       deps.say(nearest, pickLine(SNOWBALL.says));
+      recordHit();
     }
 
     const cat = deps.cat;
@@ -161,8 +206,36 @@ export function createSnowballs(deps: SnowballDeps): SnowballsView {
     reactAround(ball.x, ball.z);
   };
 
+  /** Ответный снежок: летит от случайного героя в сторону зрителя. */
+  const launchReturn = (): void => {
+    const ball = balls.find((item) => !item.active);
+    if (!ball) return;
+    const grounded = deps.members.filter((member) => member.position.y < 0.3);
+    const shooter = grounded[Math.floor(Math.random() * grounded.length)] ?? deps.members[0];
+    if (!shooter) return;
+    const cam = deps.camera.position;
+    const flight = Math.max(0.3, SNOWBALL.maxFlightSeconds * 0.7);
+    ball.active = true;
+    ball.returning = true;
+    ball.x = shooter.position.x;
+    ball.y = shooter.position.y + 1.4;
+    ball.z = shooter.position.z;
+    ball.vx = (cam.x - ball.x) / flight;
+    ball.vz = (cam.z - ball.z) / flight;
+    ball.vy = (cam.y - ball.y) / flight + 0.5 * SNOWBALL.gravity * flight;
+    deps.audio?.snowballThrow();
+  };
+
   const update = (dt: number): void => {
     if (cooldown > 0) cooldown = Math.max(0, cooldown - dt);
+    if (retaliateLeft > 0) {
+      retaliateLeft = Math.max(0, retaliateLeft - dt);
+      retaliateTimer -= dt;
+      if (retaliateTimer <= 0) {
+        retaliateTimer = SNOWBALL.retaliateInterval;
+        launchReturn();
+      }
+    }
     let anyActive = false;
     for (let i = 0; i < balls.length; i += 1) {
       const ball = balls[i];
@@ -174,6 +247,23 @@ export function createSnowballs(deps: SnowballDeps): SnowballsView {
       ball.x += ball.vx * dt;
       ball.y += ball.vy * dt;
       ball.z += ball.vz * dt;
+
+      if (ball.returning) {
+        // Ответный снежок долетел до зрителя — «плюх» в экран.
+        const cam = deps.camera.position;
+        if (Math.hypot(cam.x - ball.x, cam.y - ball.y, cam.z - ball.z) < 3) {
+          screenSplat();
+          deps.audio?.snowSplat();
+          ball.active = false;
+          mesh.setMatrixAt(i, zero);
+          continue;
+        }
+        position.set(ball.x, ball.y, ball.z);
+        matrix.compose(position, quaternion.identity(), scale);
+        mesh.setMatrixAt(i, matrix);
+        anyActive = true;
+        continue;
+      }
 
       // Попали в героя: снежок «плюхается» о него, и он подпрыгивает от неожиданности.
       let hitMember = -1;
@@ -191,6 +281,7 @@ export function createSnowballs(deps: SnowballDeps): SnowballsView {
         splatAt(ball.x, ball.y, ball.z);
         deps.react(hitMember);
         deps.say(hitMember, pickLine(SNOWBALL.says));
+        recordHit();
         ball.active = false;
         mesh.setMatrixAt(i, zero);
         continue;
@@ -238,6 +329,7 @@ export function createSnowballs(deps: SnowballDeps): SnowballsView {
         Math.max(SNOWBALL.minFlightSeconds, dist / SNOWBALL.speed),
       );
       ball.active = true;
+      ball.returning = false;
       ball.x = start.x;
       ball.y = start.y;
       ball.z = start.z;
@@ -247,7 +339,13 @@ export function createSnowballs(deps: SnowballDeps): SnowballsView {
       ball.vy = (target.y - start.y) / flight + 0.5 * SNOWBALL.gravity * flight;
       cooldown = SNOWBALL.cooldown;
       deps.audio?.snowballThrow();
+      deps.onThrow?.();
       return true;
+    },
+    splatAt(x: number, y: number, z: number, count = SNOWBALL.splatParticles): void {
+      deps.audio?.snowSplat();
+      splatAt(x, y, z, count);
+      reactAround(x, z);
     },
     update,
     dispose(): void {

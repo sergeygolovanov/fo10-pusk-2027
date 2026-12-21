@@ -10,11 +10,12 @@ import { createCanvasTexture } from './labels';
 import { finaleCaptionAt } from './finale';
 import { celebrateQuoteAt, fenceCaptionAt } from './scenes';
 import { createInitialState, type CycleMode, type GameState } from './state';
+import type { GuestCounters } from './guest';
 
 export interface BoardView {
   readonly group: THREE.Group;
   /** Обновляет картинку табло и табличку скорости (time — секунды с запуска сцены). */
-  update(state: Readonly<GameState>, time: number): void;
+  update(state: Readonly<GameState>, time: number, guest?: GuestCounters): void;
   dispose(): void;
 }
 
@@ -214,7 +215,7 @@ function drawNote(ctx: CanvasRenderingContext2D, state: Readonly<GameState>, tim
 }
 
 /** Нижняя строка счётчиков: идеи, упавшие тесты, шутка «До НГ». */
-function drawCounters(ctx: CanvasRenderingContext2D, state: Readonly<GameState>): void {
+function drawCounters(ctx: CanvasRenderingContext2D, state: Readonly<GameState>, guest?: GuestCounters): void {
   const c = BOARD.colors;
   ctx.save();
   ctx.textBaseline = 'middle';
@@ -238,6 +239,20 @@ function drawCounters(ctx: CanvasRenderingContext2D, state: Readonly<GameState>)
   ctx.textAlign = 'right';
   ctx.fillStyle = c.dim;
   ctx.fillText(BOARD.counters.daysLeft, BOARD.textureWidth - 56, 436);
+
+  // Гостевые достижения: снежки, попадания и украденные мандарины (этап 12).
+  if (guest) {
+    ctx.textAlign = 'left';
+    ctx.font = `600 24px ${BOARD.font}`;
+    ctx.fillStyle = c.dim;
+    ctx.fillText(
+      `${BOARD.counters.snowballs}: ${guest.snowballs} · ${BOARD.counters.hits}: ${guest.hits}`,
+      56,
+      478,
+    );
+    ctx.textAlign = 'right';
+    ctx.fillText(`${BOARD.counters.mandarins}: ${guest.mandarins}`, BOARD.textureWidth - 56, 478);
+  }
   ctx.restore();
 }
 
@@ -246,6 +261,7 @@ function drawBoard(
   ctx: CanvasRenderingContext2D,
   state: Readonly<GameState>,
   time: number,
+  guest?: GuestCounters,
 ): void {
   const w = BOARD.textureWidth;
   const h = BOARD.textureHeight;
@@ -315,7 +331,7 @@ function drawBoard(
   // Разделитель и счётчики.
   ctx.fillStyle = c.border;
   ctx.fillRect(56, 368, w - 112, 3);
-  drawCounters(ctx, state);
+  drawCounters(ctx, state, guest);
 }
 
 /** Табличка «УСКОРЯЕМСЯ» рядом с табло: тёмная без ускорения, золотая и мигает на ×2/×4. */
@@ -452,15 +468,16 @@ export function createBoard(): BoardView {
   let lastMode: CycleMode | null = null;
   let lastDraw = Number.NEGATIVE_INFINITY;
 
-  const update = (state: Readonly<GameState>, time: number): void => {
+  const update = (state: Readonly<GameState>, time: number, guest?: GuestCounters): void => {
     const signOn = state.speedMultiplier > 1 && state.mode !== 'RESET';
-    const key = `${state.mode}|${state.progress.toFixed(2)}|${state.counters.ideas}|${state.counters.failedTests}|${state.speedMultiplier}|${state.fencePainted}`;
+    const guestKey = guest ? `${guest.snowballs}/${guest.hits}/${guest.mandarins}` : '0/0/0';
+    const key = `${state.mode}|${state.progress.toFixed(2)}|${state.counters.ideas}|${state.counters.failedTests}|${state.speedMultiplier}|${state.fencePainted}|${guestKey}`;
     const redraw = key !== lastKey || state.mode !== lastMode || time - lastDraw >= BOARD.redrawInterval;
     if (redraw) {
       lastKey = key;
       lastMode = state.mode;
       lastDraw = time;
-      drawBoard(boardCtx, state, time);
+      drawBoard(boardCtx, state, time, guest);
       boardTexture.needsUpdate = true;
     }
     if (signOn !== lastSignOn || (signOn && redraw)) {

@@ -12,12 +12,13 @@ import { createAudio } from './audio';
 import { createBoard } from './board';
 import { createBreakdown } from './breakdown';
 import { createCat, type CatView } from './cat';
-import { CAT, KONAMI, SNOWBALL } from './data';
+import { CAT, GUEST, KONAMI, SNOWBALL, SNOW_ROLL } from './data';
 import { createDeploy, type DeployHandle } from './deploy';
 import { createSnow } from './effects';
 import { createEventScheduler, EVENT_KINDS, type EventKind } from './events';
 import { createFinale } from './finale';
 import { createFootprints } from './footprints';
+import { createGuest } from './guest';
 import { showIntro } from './intro';
 import { createInteractions, type InteractionsView } from './interactions';
 import { createKonamiCode } from './konami';
@@ -32,6 +33,7 @@ import { createSayings } from './sayings';
 import { createScene } from './scene';
 import { createStoryScenes } from './scenes';
 import { createSnowballs } from './snowball';
+import { createSnowRoll } from './snowroll';
 import { GameStore, type CycleMode, type GameState } from './state';
 import { createTeam } from './team';
 import { createUi } from './ui';
@@ -133,6 +135,9 @@ view.scene.add(events.group);
 const sayings = createSayings({ members: team.members });
 view.scene.add(sayings.group);
 
+// Гостевые достижения (этап 12): снежки, попадания и украденные мандарины — на LED-табло.
+const guest = createGuest();
+
 // Кот-тимлид (пасхалка): гуляет по снегу, спит у ракеты и ворует мандарин.
 // Фразы кота показывает interactions (ему же принадлежит всплывающий текстовый слой).
 let sayAbove: ((text: string, x: number, z: number, height?: number) => void) | null = null;
@@ -141,6 +146,7 @@ cat = createCat({
   audio,
   footprints,
   onEvent: (text) => sayAbove?.(text, cat.position.x, cat.position.z, CAT.bubbleAbove),
+  onSteal: () => guest.addMandarin(),
 });
 view.scene.add(cat.group);
 
@@ -160,8 +166,30 @@ const snowball = createSnowballs({
   cat: { position: cat.position, scare: (x, z) => cat.scare(x, z) },
   mandarin,
   onEvent: (text) => sayAbove?.(text, cat.position.x, cat.position.z, CAT.bubbleAbove),
+  onThrow: () => guest.addSnowball(),
+  onHit: () => {
+    // Каждые GUEST.snowModeEvery попаданий — «Снежный режим».
+    if (guest.addHit()) {
+      audio.chime();
+      diorama.tree.pulseFlash(1.6, 1);
+      interactions?.toast(GUEST.toastSnowMode);
+    }
+  },
+  onRetaliate: (text) => interactions?.toast(text),
 });
 view.scene.add(snowball.group);
+
+// Снежный ком: катается мышкой, растёт и улетает в ракету по клику.
+const snowroll = createSnowRoll({
+  audio,
+  onToast: (text) => interactions?.toast(text),
+  onHit: (x, y, z) => {
+    snowball.splatAt(x, y, z, 36);
+    team.setOverride('awe', 1.1);
+    interactions?.toast(SNOW_ROLL.toastHit);
+  },
+});
+view.scene.add(snowroll.group);
 
 // Клики по сцене и пасхалки: карточка персонажа, тикеты BACKLOG, ёлка, луна, кулер, кот и мандарин.
 let interactions: InteractionsView | null = null;
@@ -180,6 +208,7 @@ interactions = createInteractions({
   cat,
   mandarin,
   snowball,
+  snowroll,
   controls: view.controls,
 });
 view.scene.add(interactions.group);
@@ -311,16 +340,18 @@ function frame(now: number): void {
   diorama.pp20.update(dt);
   diorama.tariff.update(dt);
   finale.update(dt, state, elapsed);
-  board.update(state, elapsed);
+  board.update(state, elapsed, guest.counters);
   pult.update(dt, state);
   events.update(dt, state, elapsed);
   cat.update(dt, state);
   mandarin.update(dt, state);
   snowball.update(dt);
+  snowroll.update(dt);
+  guest.update(dt);
   footprints.update(dt, team.members, state);
   interactions?.update(dt, state);
   breakdown.update(dt, state);
-  snow.update(dt, elapsed, finale.snowBoost(state) * events.snowIntensity());
+  snow.update(dt, elapsed, finale.snowBoost(state) * events.snowIntensity() * guest.snowBoost());
   const pullBack = state.mode === 'READY' || state.mode === 'LAUNCH' ? 1 : 0;
   view.renderer.info.reset();
   view.render(dt, finale.shakeAmount(state), pullBack);
@@ -338,6 +369,8 @@ if (import.meta.env.DEV) {
     cat,
     mandarin,
     snowball,
+    snowroll,
+    guest,
     footprints,
     interactions,
     deploy,

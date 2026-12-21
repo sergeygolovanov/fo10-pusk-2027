@@ -16,6 +16,8 @@ export interface CatDeps {
   readonly footprints?: { print(x: number, z: number, yaw: number, scale?: number): void };
   /** Событие для всплывающей фразы над сценой (текст показывается в interactions.ts). */
   readonly onEvent?: (text: string) => void;
+  /** Кот утащил мандарин (гостевой счётчик на табло). */
+  readonly onSteal?: () => void;
 }
 
 export interface CatView {
@@ -187,6 +189,7 @@ export function createCat(deps: CatDeps = {}): CatView {
         phase = 'rest';
         wait = rand(1.2, 2.4);
         deps.onEvent?.(CAT.stealToast);
+        deps.onSteal?.();
         break;
       case 'sleep':
         phase = 'rest';

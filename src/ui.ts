@@ -5,6 +5,7 @@
  */
 import type { AudioEngine } from './audio';
 import { POSTCARD, TEXTS } from './data';
+import { greeting } from './greeting';
 
 export interface UiOptions {
   /** Кнопка «📸 Открытка»: сохранить PNG-скриншот с подписью. */
@@ -14,7 +15,7 @@ export interface UiOptions {
 export function createUi(root: HTMLElement, audio: AudioEngine, options: UiOptions = {}): void {
   root.innerHTML = `
     <header class="hud hud--title">
-      <h1>${TEXTS.title}</h1>
+      <h1>${greeting().title}</h1>
       <p>${TEXTS.hint}</p>
     </header>
     <div class="hud hud--actions">

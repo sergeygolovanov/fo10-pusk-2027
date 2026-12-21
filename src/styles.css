@@ -44,7 +44,7 @@ body {
 .hud--title {
   grid-row: 1;
   justify-self: start;
-  max-width: min(70vw, 520px);
+  max-width: min(78vw, 680px);
 }
 
 .hud--title h1 {
@@ -442,6 +442,52 @@ body {
   pointer-events: none;
   box-shadow: 0 8px 22px rgba(0, 0, 0, 0.4);
   backdrop-filter: blur(6px);
+}
+
+/* Ответка команды: «снежок в экран» (snowball.ts). */
+.snow-hit {
+  position: fixed;
+  z-index: 40;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle at 40% 35%,
+    rgba(255, 255, 255, 0.98) 0%,
+    rgba(228, 239, 255, 0.85) 45%,
+    rgba(200, 220, 255, 0) 72%
+  );
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+  animation: snow-hit 0.9s ease-out forwards;
+}
+
+@keyframes snow-hit {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.4);
+  }
+
+  25% {
+    opacity: 0.95;
+    transform: translate(-50%, -50%) scale(0.8);
+  }
+
+  60% {
+    opacity: 0.72;
+    transform: translate(-50%, -50%) scale(1.12);
+  }
+
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(1.35);
+  }
+}
+
+/* При prefers-reduced-motion пятно просто висит и исчезает вместе с таймером. */
+@media (prefers-reduced-motion: reduce) {
+  .snow-hit {
+    animation: none;
+    opacity: 0.65;
+  }
 }
 
 /* Узкие экраны (телефоны): компактный HUD, безопасные зоны, перенос строк в тостах. */

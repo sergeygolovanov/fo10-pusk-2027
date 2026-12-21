@@ -10,13 +10,14 @@
 import * as THREE from 'three';
 import type { AudioEngine } from './audio';
 import type { CatView } from './cat';
-import { CAT, CLICKS, EVENTS, MANDARIN, PALETTE, TEAM_CARDS, type RoleId } from './data';
+import { CAT, CLICKS, EVENTS, MANDARIN, PALETTE, SNOW_ROLL, TEAM_CARDS, type RoleId } from './data';
 import type { CollapseHandle } from './diorama/collapse';
 import { LAYOUT } from './diorama/layout';
 import type { TreeHandle } from './diorama/tree';
 import { createVoxelParticlePool } from './effects';
 import type { MandarinView } from './mandarin';
 import type { SnowballsView } from './snowball';
+import type { SnowRollView } from './snowroll';
 import type { GameState } from './state';
 import type { TeamMember } from './team';
 
@@ -34,7 +35,8 @@ export type PickKind =
   | 'pp20'
   | 'tariff'
   | 'cat'
-  | 'mandarin';
+  | 'mandarin'
+  | 'snowroll';
 
 export interface InteractionDeps {
   readonly camera: THREE.PerspectiveCamera;
@@ -60,6 +62,8 @@ export interface InteractionDeps {
   readonly mandarin?: MandarinView;
   /** Снежок: клик по пустому снегу бросает снежок к точке клика. */
   readonly snowball?: SnowballsView;
+  /** Снежный ком: катается мышкой и растёт, клик запуливает его в ракету. */
+  readonly snowroll?: SnowRollView;
   /** Камера OrbitControls: на время перетаскивания мандарина вращение отключается. */
   readonly controls?: { enabled: boolean };
 }
@@ -216,6 +220,10 @@ export function createInteractions(deps: InteractionDeps): InteractionsView {
   addProxy('cat', catProxy);
   // Мандарин: его собственный невидимый прокси уже прикреплён к группе мандарина.
   if (deps.mandarin) addExternalProxy('mandarin', deps.mandarin.proxy);
+  // Снежный ком: сфера следует за комом каждый кадр.
+  const snowRollGeo = track(new THREE.SphereGeometry(1.7, 10, 8));
+  const snowRollProxy = new THREE.Mesh(snowRollGeo, proxyMat);
+  addProxy('snowroll', snowRollProxy);
 
   // -------------------------------------------------------------------------
   // Частицы пасхалок: звёздный дождь с луны и пузырьки кулера
@@ -310,6 +318,7 @@ export function createInteractions(deps: InteractionDeps): InteractionsView {
   const dragPoint = new THREE.Vector3();
 
   interface DragState {
+    readonly kind: 'mandarin' | 'snowroll';
     readonly pointerId: number;
     /** Пиксели нажатия — чтобы отличить клик от перетаскивания. */
     readonly startX: number;
@@ -367,6 +376,9 @@ export function createInteractions(deps: InteractionDeps): InteractionsView {
         return CAT.hover;
       case 'mandarin':
         return MANDARIN.hover;
+      case 'snowroll':
+        if (!deps.snowroll?.alive()) return null;
+        return deps.snowroll.ready() ? SNOW_ROLL.hoverReady : SNOW_ROLL.hover;
       case 'backlog':
         return `${CLICKS.hover.backlogPrefix}${state.counters.ideas}`;
       case 'tree':
@@ -729,6 +741,13 @@ export function createInteractions(deps: InteractionDeps): InteractionsView {
         showToast(MANDARIN.toastGrab, sx, sy);
         break;
       }
+      case 'snowroll': {
+        const roll = deps.snowroll;
+        if (!roll) break;
+        const [sx, sy] = proj(roll.position.x, roll.position.y + roll.radius() + 0.6, roll.position.z);
+        if (!roll.launch()) showToast(SNOW_ROLL.toastHint, sx, sy);
+        break;
+      }
     }
   };
 
@@ -738,14 +757,20 @@ export function createInteractions(deps: InteractionDeps): InteractionsView {
     pointerY = event.clientY;
     down = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, time: performance.now() };
 
-    // Мандарин: сразу берём его «в руку» и отключаем вращение камеры на время перетаскивания.
-    const mandarin = deps.mandarin;
-    if (!mandarin || drag) return;
+    // Мандарин и снежный ком: сразу берём «в руку» и отключаем вращение камеры на время
+    // перетаскивания. Для мандарина важна скорость броска, для кома — пройденный путь (рост).
+    if (!deps.mandarin && !deps.snowroll) return;
+    if (drag) return;
     const picked = pickAt(event.clientX, event.clientY);
-    if (picked.blockedByPult || picked.hit?.kind !== 'mandarin') return;
+    if (picked.blockedByPult) return;
+    const kind = picked.hit?.kind;
+    if (kind !== 'mandarin' && kind !== 'snowroll') return;
+    if (kind === 'mandarin' && !deps.mandarin) return;
+    if (kind === 'snowroll' && !deps.snowroll) return;
     const point = pointOnSnow(event.clientX, event.clientY);
     if (!point) return;
     drag = {
+      kind,
       pointerId: event.pointerId,
       startX: event.clientX,
       startY: event.clientY,
@@ -776,7 +801,8 @@ export function createInteractions(deps: InteractionDeps): InteractionsView {
         drag.lastX = point.x;
         drag.lastZ = point.z;
         drag.lastTime = now;
-        deps.mandarin?.dragTo(point.x, point.z);
+        if (drag.kind === 'mandarin') deps.mandarin?.dragTo(point.x, point.z);
+        else deps.snowroll?.dragTo(point.x, point.z);
       }
       return;
     }
@@ -818,7 +844,13 @@ export function createInteractions(deps: InteractionDeps): InteractionsView {
       if (domElement.style.cursor === 'grabbing') domElement.style.cursor = '';
       const moved = Math.hypot(event.clientX - finished.startX, event.clientY - finished.startY);
       down = null;
-      if (moved <= PULT_CLICK_MOVE_PX) {
+      if (finished.kind === 'snowroll') {
+        deps.snowroll?.release();
+        // Клик по кому (без перетаскивания) — запулить его в ракету.
+        if (moved <= PULT_CLICK_MOVE_PX) {
+          handleClick({ kind: 'snowroll', memberIndex: -1, point: new THREE.Vector3() }, getState());
+        }
+      } else if (moved <= PULT_CLICK_MOVE_PX) {
         // Это был клик, а не бросок: подсказка и мандарин на месте.
         deps.mandarin?.release(0, 0);
         handleClick({ kind: 'mandarin', memberIndex: -1, point: new THREE.Vector3() }, getState());
@@ -868,6 +900,7 @@ export function createInteractions(deps: InteractionDeps): InteractionsView {
       drag = null;
       if (deps.controls) deps.controls.enabled = true;
       deps.mandarin?.release(0, 0);
+      deps.snowroll?.release();
     }
     down = null;
     hovered = null;
@@ -916,6 +949,16 @@ export function createInteractions(deps: InteractionDeps): InteractionsView {
     }
     // Кот-тимлид гуляет — его прокси едет за ним.
     if (deps.cat) catProxy.position.set(deps.cat.position.x, 0.55, deps.cat.position.z);
+    // Снежный ком катается — прокси следует за ним (и растёт вместе с комом);
+    // пока ком летит или ждёт пересоздания, прокси убираем, чтобы не ловить клики.
+    if (deps.snowroll) {
+      if (deps.snowroll.alive()) {
+        snowRollProxy.position.copy(deps.snowroll.position);
+        snowRollProxy.scale.setScalar(Math.max(1, deps.snowroll.radius()));
+      } else {
+        snowRollProxy.position.set(0, -100, 0);
+      }
+    }
 
     // Лёгкое мерцание гирлянды при наведении на ёлку (init.md §8.3).
     if (hovered?.kind === 'tree') {

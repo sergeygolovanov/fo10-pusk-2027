@@ -8,6 +8,7 @@
  * prefers-reduced-motion — текст показывается сразу и заставка закрывается раньше.
  */
 import { INTRO } from './data';
+import { greeting } from './greeting';
 import { readRecipient } from './recipient';
 
 export function showIntro(): void {
@@ -31,7 +32,7 @@ export function showIntro(): void {
     to.append(strong, INTRO.personal.lineSuffix);
     const hint = document.createElement('span');
     hint.className = 'intro__to-hint';
-    hint.textContent = INTRO.personal.hint;
+    hint.textContent = greeting().personal;
     to.appendChild(hint);
     content.appendChild(to);
   }

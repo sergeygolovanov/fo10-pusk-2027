@@ -399,7 +399,8 @@ export const PERSON_STYLES: Readonly<Record<string, PersonStyle>> = {
 export const ROLE_LOOKS: Record<RoleId, ChibiConfig> = {
   po: {
     jacket: 0x3b4a6b,
-    pants: 0x242c42,
+    // PO (Влад) — в белых штанах.
+    pants: PALETTE.snow,
     shoes: PALETTE.ink,
     skin: PALETTE.skin,
     hair: 0x4a3324,

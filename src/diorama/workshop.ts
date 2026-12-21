@@ -1,5 +1,5 @@
 /**
- * E. Ящик BACKLOG, I. Кофе-поинт, G. Вход/КПП «FO10 →», H. угол «web2», снеговик.
+ * E. Ящик BACKLOG, I. Кофе-поинт, G. Вход/КПП «ФО10 →», H. угол «web2», снеговик.
  * init.md §5, §10, §14.
  */
 import * as THREE from 'three';
@@ -146,7 +146,7 @@ export function buildCoffee(kit: Kit): void {
   kit.voxels(list, size, x, 0, z);
 }
 
-/** G. Вход/КПП: арка с вывеской «FO10 →», фонарики и следы на снегу. */
+/** G. Вход/КПП: арка с вывеской «ФО10 →», фонарики и следы на снегу. */
 export function buildEntrance(kit: Kit): void {
   const { x, z } = LAYOUT.entrance;
   const size = 0.3;
@@ -179,7 +179,7 @@ export function buildEntrance(kit: Kit): void {
 
   kit.voxels(gate, size, x, 0, z);
 
-  // Вывеска «FO10 →».
+  // Вывеска «ФО10 →».
   const style: LabelStyle = {
     width: 384,
     height: 112,

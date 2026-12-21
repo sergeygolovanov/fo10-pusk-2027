@@ -63,7 +63,7 @@ const LAUNCH_TOTAL = TIMINGS.launchSeconds + TIMINGS.afterLaunchSeconds;
 
 /**
  * Машина состояний цикла с подписчиками.
- * Публичные команды пульта: cycleSpeed() (УСКОРИТЬСЯ), breakRocket() (СЛОМАТЬ), reset() (СБРОС).
+ * Публичные команды пульта: cycleSpeed() (УСКОРИТЬСЯ), breakRocket() (УЛУЧШИТЬ), reset() (СБРОС).
  * Счётчики идей меняют только фоновые события: backlogOverflow() и ideaArrived().
  */
 export class GameStore {
@@ -160,7 +160,7 @@ export class GameStore {
   }
 
   /**
-   * СЛОМАТЬ: прогресс −50 пунктов (не ниже 5%), запускает BREAK → REPAIR.
+   * УЛУЧШИТЬ (кнопка-шутка, бывшая СЛОМАТЬ): прогресс −50 пунктов (не ниже 5%), запускает BREAK → REPAIR.
    * В CELEBRATE/FENCE прерывает сцену (забор остаётся серым), в READY/LAUNCH отменяет запуск.
    * В СБРОСЕ и уже идущей ПОЛОМКЕ не действует.
    */

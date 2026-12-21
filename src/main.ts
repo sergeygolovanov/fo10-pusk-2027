@@ -198,11 +198,12 @@ const snow = createSnow();
 snow.setCount(QUALITY_PRESET.snowCount);
 view.scene.add(snow.points);
 
-// Замер производительности: ?perf=1 в dev показывает FPS и draw calls,
-// на слабом устройстве пресет автоматически понижается до low.
+// Замер производительности: ?perf=1 показывает FPS и draw calls (работает и в прод-сборке —
+// удобно проверить телефон), на слабом устройстве пресет автоматически понижается до low.
+const showPerf = new URLSearchParams(window.location.search).get('perf') === '1';
 const perf = createPerfMeter({
   level: QUALITY_PRESET.level,
-  overlay: devParams?.get('perf') === '1',
+  overlay: showPerf,
   sample: () => ({
     calls: view.renderer.info.render.calls,
     triangles: view.renderer.info.render.triangles,

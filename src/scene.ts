@@ -223,7 +223,7 @@ export function createScene(canvas: HTMLCanvasElement): SceneView {
     const basePos = camera.position.clone();
 
     // Отъезд камеры в финале (READY/LAUNCH): отодвигаем и чуть приподнимаем вид,
-    // чтобы в кадр влезли небо, салют и надпись «HAPPY NEW YEAR 2027».
+    // чтобы в кадр влезли небо, салют и надпись «С НОВЫМ 2027 ГОДОМ!».
     if (reducedMotion) {
       pullCurrent = pullBack;
     } else {

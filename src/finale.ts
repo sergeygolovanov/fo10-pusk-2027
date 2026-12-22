@@ -2,7 +2,7 @@
  * Финал: запуск ракеты (этап 8, init.md §9.6).
  * Отсчёт 3·2·1 воксельными цифрами над ракетой → осечка (ракета чихает дымком) →
  * взлёт (пламя, дым, лёгкая тряска камеры) → салют, конфетти, усиленный снегопад,
- * светящаяся надпись «HAPPY NEW YEAR 2027» в небе; танцы и мигание ёлки — в scenes/team.
+ * светящаяся надпись «С НОВЫМ 2027 ГОДОМ!» в небе; танцы и мигание ёлки — в scenes/team.
  */
 import * as THREE from 'three';
 import type { AudioEngine } from './audio';
@@ -22,7 +22,7 @@ export interface FinaleView {
   dispose(): void;
 }
 
-/** Воксельные глифы 3×5 для цифр отсчёта и надписи в небе. */
+/** Воксельные глифы 3×5 для цифр отсчёта и надписи в небе («С НОВЫМ 2027 ГОДОМ!»). */
 const GLYPHS: Record<string, readonly string[]> = {
   '0': ['111', '101', '101', '101', '111'],
   '1': ['010', '110', '010', '010', '111'],
@@ -37,6 +37,16 @@ const GLYPHS: Record<string, readonly string[]> = {
   R: ['110', '101', '110', '101', '101'],
   W: ['101', '101', '111', '111', '101'],
   Y: ['101', '101', '010', '010', '010'],
+  // Кириллица для праздничной надписи.
+  'С': ['111', '100', '100', '100', '111'],
+  'Н': ['101', '101', '111', '101', '101'],
+  'О': ['111', '101', '101', '101', '111'],
+  'В': ['110', '101', '110', '101', '110'],
+  'Ы': ['101', '101', '101', '101', '111'],
+  'М': ['101', '111', '111', '101', '101'],
+  'Г': ['111', '100', '100', '100', '100'],
+  'Д': ['111', '101', '101', '111', '101'],
+  '!': ['1', '1', '1', '0', '1'],
 };
 
 /** Высота подъёма ракеты в момент modeTime (0 до старта). */
@@ -87,7 +97,7 @@ function buildTextVoxels(
   for (let i = 0; i < text.length; i += 1) {
     const ch = text[i] ?? ' ';
     const glyph = GLYPHS[ch];
-    const width = glyph ? 3 : 1;
+    const width = glyph ? Math.max(...glyph.map((row) => row.length)) : 1;
     cols.push({ ch, x: cursor, index: i });
     cursor += width + 1;
   }
@@ -189,9 +199,9 @@ export function createFinale(audio?: AudioEngine): FinaleView {
     digits.push(built.group);
   });
 
-  // --- Надпись «HAPPY NEW YEAR 2027» ---
+  // --- Надпись «С НОВЫМ 2027 ГОДОМ!» ---
   const palette = FINALE.lettersPalette;
-  const wordColors = [palette.happy, palette.new, palette.year, palette.number];
+  const wordColors = [palette.happy, palette.new, palette.number, palette.year];
   const lettersBuilt = buildTextVoxels(FINALE.lettersText, FINALE.lettersVoxel, (charIndex) => {
     let word = 0;
     for (let i = 0; i < charIndex; i += 1) {
@@ -438,7 +448,7 @@ export function createFinale(audio?: AudioEngine): FinaleView {
       }
     }
 
-    // Надпись «HAPPY NEW YEAR 2027».
+    // Надпись «С НОВЫМ 2027 ГОДОМ!».
     if (t >= FINALE.lettersIn) {
       lettersBuilt.group.visible = true;
       const pop = Math.min(1, (t - FINALE.lettersIn) / FINALE.lettersPop);

@@ -20,6 +20,12 @@ export interface BreakdownView {
   dispose(): void;
 }
 
+export interface BreakdownDeps {
+  readonly audio?: AudioEngine;
+  /** Начался вариант «сверху падают чужаки» — в этот момент вся команда ругается. */
+  readonly onStrangers?: () => void;
+}
+
 type BreakVariant = 'tester' | 'strangers' | 'crash';
 type StrangerState = 'hidden' | 'fall' | 'bounce' | 'landed';
 
@@ -54,7 +60,8 @@ function lerp(a: number, b: number, t: number): number {
   return a + (b - a) * t;
 }
 
-export function createBreakdown(audio?: AudioEngine): BreakdownView {
+export function createBreakdown(deps: BreakdownDeps = {}): BreakdownView {
+  const { audio, onStrangers } = deps;
   const group = new THREE.Group();
   group.name = 'breakdown';
   const pad = LAYOUT.repairPad;
@@ -196,6 +203,8 @@ export function createBreakdown(audio?: AudioEngine): BreakdownView {
   let hullSparkTimer = 0;
   let weldTimer = 0;
   let weldSoundTimer = 0;
+  /** Ругань команды уже запущена для текущего падения чужаков. */
+  let strangersCursed = false;
 
   // --- Спавнеры частиц ---
   const spawnSmoke = (x: number, y: number, z: number, scale = 1): void => {
@@ -340,6 +349,10 @@ export function createBreakdown(audio?: AudioEngine): BreakdownView {
     strangers.forEach((stranger, index) => {
       if (stranger.state === 'hidden') {
         if (breakElapsed >= stranger.spawnAt) {
+          if (!strangersCursed) {
+            strangersCursed = true;
+            onStrangers?.();
+          }
           stranger.state = 'fall';
           stranger.x = pad.x + (index - (strangerCount - 1) / 2) * 0.58 + rand(-0.2, 0.2);
           stranger.z = pad.z + rand(-st.spreadZ, st.spreadZ);
@@ -573,6 +586,7 @@ export function createBreakdown(audio?: AudioEngine): BreakdownView {
         hullSparkTimer = 0;
         weldTimer = 0;
         weldSoundTimer = 0;
+        strangersCursed = false;
         audio?.crash();
         variant = prev === 'READY' || prev === 'LAUNCH' ? 'crash' : Math.random() < 0.5 ? 'tester' : 'strangers';
         strangers.forEach((stranger, index) => {

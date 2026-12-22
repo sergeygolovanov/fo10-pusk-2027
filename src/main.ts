@@ -13,7 +13,7 @@ import { createAvalanche } from './avalanche';
 import { createBoard } from './board';
 import { createBreakdown } from './breakdown';
 import { createCat, type CatView } from './cat';
-import { CAT, GUEST, KONAMI, SNOWBALL, SNOW_ROLL } from './data';
+import { CAT, GUEST, HAVOC, KONAMI, SNOWBALL, SNOW_ROLL } from './data';
 import { createDeploy, type DeployHandle } from './deploy';
 import { createSnow } from './effects';
 import { createEventScheduler, EVENT_KINDS, type EventKind } from './events';
@@ -102,7 +102,11 @@ const pult = createPult(
 view.scene.add(pult.group);
 
 // Поломка и починка: искры, дым, запчасти, чужаки, диагностика и сварка.
-const breakdown = createBreakdown(audio);
+// Когда сверху начинают сыпаться чужаки, вся команда ругается в облачках.
+const breakdown = createBreakdown({
+  audio,
+  onStrangers: () => sayings.curseAll(HAVOC.strangers.curses, HAVOC.strangers.curseSeconds),
+});
 view.scene.add(breakdown.group);
 
 // Сюжетные сцены: праздник у ёлки (вспышка, хлопушки, тост) и волна покраски забора.

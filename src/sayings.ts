@@ -20,6 +20,11 @@ export interface SayingsView {
   say(memberIndex: number): void;
   /** Сказать конкретную реплику (реакция на снежок): облачко живёт свой срок в любом режиме. */
   sayLine(memberIndex: number, text: string): void;
+  /**
+   * Массовая ругань (чужаки сыплются на ракету): каждый герой получает облачко
+   * с отдельной репликой из lines на seconds секунд; обычные облачка на это время скрываются.
+   */
+  curseAll(lines: readonly string[], seconds: number): void;
   update(dt: number, state: Readonly<GameState>): void;
   dispose(): void;
 }
@@ -45,13 +50,15 @@ export function createSayings(deps: SayingsDeps): SayingsView {
   group.name = 'sayings';
   const { members } = deps;
 
-  // Пул облачков: одновременно говорят максимум 1–2 персонажа.
-  const pool: SpeechBubble[] = [];
+  // Обычный пул облачков: одновременно говорят максимум 1–2 персонажа.
+  const normalPool: SpeechBubble[] = [];
   for (let i = 0; i < SAYINGS.maxActive; i += 1) {
     const bubble = createSpeechBubble();
     group.add(bubble.sprite);
-    pool.push(bubble);
+    normalPool.push(bubble);
   }
+  // Пул для массовой ругани (чужаки): облачко на каждого героя, создаётся лениво.
+  const burstPool: SpeechBubble[] = [];
   const active: ActiveBubble[] = [];
   const lastPhraseByRole = new Map<RoleId, string>();
   let lastSpeaker = -1;
@@ -76,14 +83,15 @@ export function createSayings(deps: SayingsDeps): SayingsView {
     return phrase;
   };
 
-  /** Берёт свободное облачко; если все заняты — освобождает то, что скоро погаснет. */
-  const acquireBubble = (): SpeechBubble | null => {
+  /** Берёт свободное облачко из пула; если все заняты — освобождает самое короткое из этого пула. */
+  const acquireBubble = (source: readonly SpeechBubble[]): SpeechBubble | null => {
     const busy = new Set(active.map((item) => item.bubble));
-    const free = pool.find((bubble) => !busy.has(bubble));
+    const free = source.find((bubble) => !busy.has(bubble));
     if (free) return free;
     let victimIdx = -1;
     let minLife = Number.POSITIVE_INFINITY;
     active.forEach((item, index) => {
+      if (!source.includes(item.bubble)) return;
       if (item.life < minLife) {
         minLife = item.life;
         victimIdx = index;
@@ -96,16 +104,22 @@ export function createSayings(deps: SayingsDeps): SayingsView {
     return victim.bubble;
   };
 
-  /** Показывает облачко с готовой репликой (реакция на снежок и т. п.). */
-  const showBubble = (memberIndex: number, phrase: string, byClick: boolean): void => {
+  /** Показывает облачко с готовой репликой (реакция на снежок, ругань и т. п.). */
+  const showBubble = (
+    memberIndex: number,
+    phrase: string,
+    byClick: boolean,
+    source: readonly SpeechBubble[] = normalPool,
+    seconds: number = SAYINGS.bubbleSeconds,
+  ): void => {
     const member = members[memberIndex];
     if (!member || !phrase) return;
-    const bubble = acquireBubble();
+    const bubble = acquireBubble(source);
     if (!bubble) return;
     bubble.show(phrase);
     bubble.setPosition(member.position.x, member.position.y + SAYINGS.aboveHead, member.position.z);
     bubble.update(0);
-    active.push({ bubble, memberIndex, life: SAYINGS.bubbleSeconds, byClick });
+    active.push({ bubble, memberIndex, life: seconds, byClick });
     lastSpeaker = memberIndex;
   };
 
@@ -173,7 +187,8 @@ export function createSayings(deps: SayingsDeps): SayingsView {
       }
     }
 
-    for (const bubble of pool) bubble.update(dt);
+    for (const bubble of normalPool) bubble.update(dt);
+    for (const bubble of burstPool) bubble.update(dt);
   };
 
   return {
@@ -184,10 +199,33 @@ export function createSayings(deps: SayingsDeps): SayingsView {
     sayLine(memberIndex: number, text: string): void {
       showBubble(memberIndex, text, true);
     },
+    curseAll(lines: readonly string[], seconds: number): void {
+      if (lines.length === 0 || members.length === 0) return;
+      // Ругань перекрывает обычную болтовню, чтобы экран не был забит лишними облачками.
+      hideAll();
+      while (burstPool.length < members.length) {
+        const bubble = createSpeechBubble();
+        group.add(bubble.sprite);
+        burstPool.push(bubble);
+      }
+      // Перемешиваем реплики, чтобы соседи не повторялись.
+      const phrases = [...lines];
+      for (let i = phrases.length - 1; i > 0; i -= 1) {
+        const j = Math.floor(Math.random() * (i + 1));
+        const a = phrases[i] ?? '';
+        phrases[i] = phrases[j] ?? '';
+        phrases[j] = a;
+      }
+      members.forEach((_, index) => {
+        const phrase = phrases[index % phrases.length] ?? '';
+        showBubble(index, phrase, true, burstPool, seconds);
+      });
+    },
     update,
     dispose(): void {
       hideAll();
-      for (const bubble of pool) bubble.dispose();
+      for (const bubble of normalPool) bubble.dispose();
+      for (const bubble of burstPool) bubble.dispose();
       group.removeFromParent();
     },
   };

@@ -373,7 +373,7 @@ export const BOARD_GRAFFITI = {
       drip: true,
     },
     {
-      text: 'Тут был Миша',
+      text: 'был Миша тут',
       color: '#7ee08a',
       outline: '#123a1e',
       size: 44,

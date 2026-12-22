@@ -21,10 +21,10 @@ export interface SayingsView {
   /** Сказать конкретную реплику (реакция на снежок): облачко живёт свой срок в любом режиме. */
   sayLine(memberIndex: number, text: string): void;
   /**
-   * Массовая ругань (чужаки сыплются на ракету): каждый герой получает облачко
-   * с отдельной репликой из lines на seconds секунд; обычные облачка на это время скрываются.
+   * Массовая реплика (ругань на чужаков, причитания при перегреве): каждый герой получает
+   * облачко с отдельной репликой из lines на seconds секунд; обычные облачка скрываются.
    */
-  curseAll(lines: readonly string[], seconds: number): void;
+  sayAll(lines: readonly string[], seconds: number): void;
   update(dt: number, state: Readonly<GameState>): void;
   dispose(): void;
 }
@@ -57,7 +57,7 @@ export function createSayings(deps: SayingsDeps): SayingsView {
     group.add(bubble.sprite);
     normalPool.push(bubble);
   }
-  // Пул для массовой ругани (чужаки): облачко на каждого героя, создаётся лениво.
+  // Пул для массовых реплик (ругань на чужаков, причитания при перегреве): облачко на каждого героя.
   const burstPool: SpeechBubble[] = [];
   const active: ActiveBubble[] = [];
   const lastPhraseByRole = new Map<RoleId, string>();
@@ -199,9 +199,9 @@ export function createSayings(deps: SayingsDeps): SayingsView {
     sayLine(memberIndex: number, text: string): void {
       showBubble(memberIndex, text, true);
     },
-    curseAll(lines: readonly string[], seconds: number): void {
+    sayAll(lines: readonly string[], seconds: number): void {
       if (lines.length === 0 || members.length === 0) return;
-      // Ругань перекрывает обычную болтовню, чтобы экран не был забит лишними облачками.
+      // Массовая реплика перекрывает обычную болтовню, чтобы экран не был забит лишними облачками.
       hideAll();
       while (burstPool.length < members.length) {
         const bubble = createSpeechBubble();

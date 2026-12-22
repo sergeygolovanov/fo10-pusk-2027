@@ -24,6 +24,7 @@ import { showIntro } from './intro';
 import { createInteractions, type InteractionsView } from './interactions';
 import { createKonamiCode } from './konami';
 import { createMandarin } from './mandarin';
+import { createOverheat } from './overheat';
 import { createPostcard, type Postcard } from './postcard';
 import { createDiorama } from './props';
 import { createPult } from './pult';
@@ -105,7 +106,7 @@ view.scene.add(pult.group);
 // Когда сверху начинают сыпаться чужаки, вся команда ругается в облачках.
 const breakdown = createBreakdown({
   audio,
-  onStrangers: () => sayings.curseAll(HAVOC.strangers.curses, HAVOC.strangers.curseSeconds),
+  onStrangers: () => sayings.sayAll(HAVOC.strangers.curses, HAVOC.strangers.curseSeconds),
 });
 view.scene.add(breakdown.group);
 
@@ -238,6 +239,15 @@ interactions = createInteractions({
 view.scene.add(interactions.group);
 sayAbove = interactions.toastAbove;
 
+// Перегрев на «УСКОРИТЬСЯ ×4»: слишком долгое ускорение роняет команду — она дёргается,
+// причитает про отпуск и выходные, а потом встаёт и работает дальше.
+const overheat = createOverheat({
+  team,
+  sayAll: (lines, seconds) => sayings.sayAll(lines, seconds),
+  onToast: (text) => interactions?.toast(text),
+  audio,
+});
+
 // «Деплой в прод»: ракета, marketplace, PP20 и tariff ломаются одновременно, тестеры ликуют.
 deploy = createDeploy({
   audio,
@@ -357,6 +367,7 @@ function frame(now: number): void {
   rocket.update(state);
   team.update(dt, state);
   sayings.update(dt, state);
+  overheat.update(dt, state);
   scenes.update(dt, state, elapsed);
   diorama.tree.update(dt, elapsed);
   diorama.office.setSound(audio.enabled, elapsed);
@@ -400,6 +411,7 @@ if (import.meta.env.DEV) {
     footprints,
     interactions,
     deploy,
+    overheat,
   };
 }
 

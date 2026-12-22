@@ -50,6 +50,7 @@ export type ChibiPose =
   | 'clap'
   | 'dance'
   | 'panic'
+  | 'faint'
   | 'awe'
   | 'smug';
 
@@ -744,6 +745,23 @@ export function applyPose(rig: ChibiRig, pose: ChibiPose, t: number): void {
       uprightItem(rig);
       break;
     }
+    case 'faint': {
+      // Перегрев на ×4: лежит на спине, мелко дёргается, руки и ноги подрагивают.
+      const jerk = Math.sin(t * 21) * Math.sin(t * 7.7);
+      body.position.y = 0.36 + Math.abs(jerk) * 0.04;
+      body.rotation.x = -1.4 + jerk * 0.05;
+      body.rotation.z = Math.sin(t * 3.1) * 0.05;
+      leftLeg.rotation.x = -0.2 + Math.sin(t * 15) * 0.2;
+      rightLeg.rotation.x = -0.15 - Math.sin(t * 13.5) * 0.22;
+      leftArm.rotation.x = -0.2 + Math.sin(t * 17) * 0.3;
+      leftArm.rotation.z = 0.75;
+      rightArm.rotation.x = -0.15 + Math.sin(t * 19 + 1.3) * 0.32;
+      rightArm.rotation.z = -0.75;
+      head.rotation.x = -0.1 + Math.sin(t * 11) * 0.1;
+      head.rotation.z = Math.sin(t * 5.2) * 0.16;
+      tiltItem(rig, 1.4);
+      break;
+    }
     case 'awe': {
       body.position.y = Math.sin(t * 1.8) * 0.03;
       body.rotation.x = 0.05;
@@ -765,8 +783,9 @@ export function applyPose(rig: ChibiRig, pose: ChibiPose, t: number): void {
     }
   }
 
-  // Моргание примерно раз в 3,6 с (в панике глаза широко открыты).
+  // Моргание примерно раз в 3,6 с (в панике глаза широко открыты, в перегреве — закрыты).
   // При prefers-reduced-motion моргание отключаем — глаза всегда открыты.
-  const blink = !REDUCED_MOTION && pose !== 'panic' && pose !== 'sitPanic' && t % 3.6 < 0.13 ? 0.12 : 1;
+  const blinking = !REDUCED_MOTION && pose !== 'panic' && pose !== 'sitPanic' && t % 3.6 < 0.13;
+  const blink = pose === 'faint' || blinking ? 0.12 : 1;
   for (const eye of rig.eyeGroups) eye.scale.y = blink;
 }

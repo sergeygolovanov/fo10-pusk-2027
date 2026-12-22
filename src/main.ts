@@ -25,6 +25,7 @@ import { createInteractions, type InteractionsView } from './interactions';
 import { createKonamiCode } from './konami';
 import { createMandarin } from './mandarin';
 import { createOverheat } from './overheat';
+import { createParty } from './party';
 import { createPostcard, type Postcard } from './postcard';
 import { createDiorama } from './props';
 import { createPult } from './pult';
@@ -141,6 +142,17 @@ view.scene.add(events.group);
 const sayings = createSayings({ members: team.members });
 view.scene.add(sayings.group);
 
+// Пасхалка «Все бухать!»: настойчивые клики по Эльдару или по пивному бочонку
+// поднимают команду — все бегут к бочонку, пьют и празднуют, потом возвращаются к работе.
+const party = createParty({
+  members: team.members,
+  team,
+  getState: () => store.state,
+  sayLine: (memberIndex, text) => sayings.sayLine(memberIndex, text),
+  onToast: (text) => interactions?.toast(text),
+  audio,
+});
+
 // Гостевые достижения (этап 12): снежки, попадания и украденные мандарины — на LED-табло.
 const guest = createGuest();
 
@@ -225,7 +237,10 @@ interactions = createInteractions({
   tree: diorama.tree,
   getState: () => store.state,
   audio,
-  onMemberClick: (memberIndex) => sayings.say(memberIndex),
+  onMemberClick: (memberIndex) => {
+    const started = party.pokeMember(memberIndex);
+    if (!started) sayings.say(memberIndex);
+  },
   marketplace: diorama.marketplace,
   pp20: diorama.pp20,
   tariff: diorama.tariff,
@@ -234,6 +249,8 @@ interactions = createInteractions({
   snowball,
   snowroll,
   avalanche,
+  onKegClick: () => party.pokeKeg(),
+  isParty: () => team.isParty(),
   controls: view.controls,
 });
 view.scene.add(interactions.group);
@@ -367,6 +384,7 @@ function frame(now: number): void {
   rocket.update(state);
   team.update(dt, state);
   sayings.update(dt, state);
+  party.update(dt, state);
   overheat.update(dt, state);
   scenes.update(dt, state, elapsed);
   diorama.tree.update(dt, elapsed);
@@ -412,6 +430,7 @@ if (import.meta.env.DEV) {
     interactions,
     deploy,
     overheat,
+    party,
   };
 }
 

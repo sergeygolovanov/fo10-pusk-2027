@@ -47,6 +47,9 @@ export interface AudioEngine {
   /** Снежок зрителя: свист броска и «плюх» о снег. */
   snowballThrow(): void;
   snowSplat(): void;
+  /** Пасхалка «Все бухать!»: стук пивных кружек и шипение крана. */
+  clink(): void;
+  beerTap(): void;
   dispose(): void;
 }
 
@@ -507,6 +510,20 @@ export function createAudio(): AudioEngine {
       // Мягкий «плюх» снега.
       noise(c, { dur: 0.16, gain: 0.2, filter: 'lowpass', freq: 1400, freqEnd: 320 });
       tone(c, { freq: 240, freqEnd: 110, type: 'triangle', dur: 0.1, gain: 0.08 });
+    },
+    clink(): void {
+      const c = ready();
+      if (!c) return;
+      // Стук пивных кружек: два коротких стеклянных «дзынь».
+      tone(c, { freq: 1180, type: 'triangle', dur: 0.18, gain: 0.1 });
+      tone(c, { freq: 1560, type: 'triangle', at: 0.04, dur: 0.24, gain: 0.08 });
+    },
+    beerTap(): void {
+      const c = ready();
+      if (!c) return;
+      // Шипение крана и бульканье пены.
+      noise(c, { dur: 0.22, gain: 0.08, filter: 'bandpass', freq: 1200, freqEnd: 2600, q: 0.8, attack: 0.03 });
+      tone(c, { freq: 300, freqEnd: 520, type: 'sine', dur: 0.12, gain: 0.06 });
     },
     dispose(): void {
       enabled = false;

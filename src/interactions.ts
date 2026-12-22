@@ -11,7 +11,7 @@ import * as THREE from 'three';
 import type { AudioEngine } from './audio';
 import type { AvalancheView } from './avalanche';
 import type { CatView } from './cat';
-import { AVALANCHE, CAT, CLICKS, EVENTS, MANDARIN, PALETTE, SNOW_ROLL, TEAM_CARDS, type RoleId } from './data';
+import { AVALANCHE, CAT, CLICKS, EVENTS, MANDARIN, PALETTE, PARTY, SNOW_ROLL, TEAM_CARDS, type RoleId } from './data';
 import type { CollapseHandle } from './diorama/collapse';
 import { LAYOUT } from './diorama/layout';
 import type { TreeHandle } from './diorama/tree';
@@ -38,7 +38,8 @@ export type PickKind =
   | 'cat'
   | 'mandarin'
   | 'snowroll'
-  | 'snowman';
+  | 'snowman'
+  | 'keg';
 
 export interface InteractionDeps {
   readonly camera: THREE.PerspectiveCamera;
@@ -68,6 +69,10 @@ export interface InteractionDeps {
   readonly snowroll?: SnowRollView;
   /** Снеговик: три клика — и он превращается в снежный ком, ломающий ракету. */
   readonly avalanche?: AvalancheView;
+  /** Клик по пивному бочонку; true — только что начался пир «Все бухать!». */
+  readonly onKegClick?: () => boolean;
+  /** Идёт ли пир у бочонка (из крана льётся пена). */
+  readonly isParty?: () => boolean;
   /** Камера OrbitControls: на время перетаскивания мандарина вращение отключается. */
   readonly controls?: { enabled: boolean };
 }
@@ -231,6 +236,9 @@ export function createInteractions(deps: InteractionDeps): InteractionsView {
   // Снеговик: прокси прячется, пока он катится снежным комом и пока не встал обратно.
   boxProxy('snowman', 3.4, 3.6, 3.4, LAYOUT.snowman.x, 1.6, LAYOUT.snowman.z);
   const snowmanProxy = proxies[proxies.length - 1] ?? null;
+  // Пивной бочонок слева от офиса PO: настойчивые клики поднимают команду.
+  const kegSpot = LAYOUT.beerKeg;
+  boxProxy('keg', 1.9, 2.9, 1.9, kegSpot.x, 1.35, kegSpot.z);
 
   // -------------------------------------------------------------------------
   // Частицы пасхалок: звёздный дождь с луны и пузырьки кулера
@@ -285,6 +293,35 @@ export function createInteractions(deps: InteractionDeps): InteractionsView {
     }
   };
 
+  // Пена из крана пивного бочонка (пасхалка «Все бухать!»).
+  const keg = LAYOUT.beerKeg;
+  const kegTap = {
+    x: keg.x + Math.sin(keg.yaw) * 1.15,
+    y: 0.72,
+    z: keg.z + Math.cos(keg.yaw) * 1.15,
+  };
+  const spawnFoam = (strong: boolean): void => {
+    const count = strong ? PARTY.foamCount * 2 : PARTY.foamCount;
+    for (let i = 0; i < count; i += 1) {
+      pool.spawn({
+        x: kegTap.x + rand(-0.1, 0.1),
+        y: kegTap.y + rand(-0.05, 0.08),
+        z: kegTap.z + rand(-0.1, 0.1),
+        vx: rand(-0.5, 0.5) + (strong ? Math.sin(keg.yaw) * rand(0.4, 1.3) : 0),
+        vy: rand(0.8, strong ? 2.6 : 1.8),
+        vz: rand(-0.5, 0.5) + (strong ? Math.cos(keg.yaw) * rand(0.4, 1.3) : 0),
+        size: rand(0.07, 0.15),
+        color: pickColor([PALETTE.cream, PALETTE.snow, PALETTE.gold], PALETTE.cream),
+        life: rand(0.45, 0.9),
+        gravity: 7.5,
+        drag: 0.5,
+        spin: 3.2,
+        fade: 0.4,
+        ground: 0.02,
+      });
+    }
+  };
+
   // -------------------------------------------------------------------------
   // DOM: подсказка hover, карточка, всплывающие фразы
   // -------------------------------------------------------------------------
@@ -318,6 +355,7 @@ export function createInteractions(deps: InteractionDeps): InteractionsView {
   let hovered: PickHit | null = null;
   let down: PointerDown | null = null;
   let fenceToggle = false;
+  let foamTimer = 0;
   let lastState: Readonly<GameState> = getState();
 
   /** Плоскость катания мандарина — горизонталь на высоте его центра. */
@@ -400,6 +438,8 @@ export function createInteractions(deps: InteractionDeps): InteractionsView {
         return CLICKS.hover.web2;
       case 'cooler':
         return CLICKS.hover.cooler;
+      case 'keg':
+        return PARTY.keg.hover;
       case 'sound':
         return deps.audio?.enabled ? CLICKS.sound.hoverOn : CLICKS.sound.hoverOff;
       case 'market': {
@@ -762,6 +802,15 @@ export function createInteractions(deps: InteractionDeps): InteractionsView {
         deps.avalanche?.poke();
         break;
       }
+      case 'keg': {
+        // Настойчивые клики по бочонку поднимают команду на пир (party.ts).
+        const started = deps.onKegClick?.() ?? false;
+        spawnFoam(true);
+        deps.audio?.beerTap();
+        const [sx, sy] = proj(LAYOUT.beerKeg.x, 2.95, LAYOUT.beerKeg.z);
+        if (!started) showToast(pickLine(PARTY.keg.toasts), sx, sy);
+        break;
+      }
     }
   };
 
@@ -983,12 +1032,24 @@ export function createInteractions(deps: InteractionDeps): InteractionsView {
     if (hovered?.kind === 'tree') {
       tree.pulseFlash(CLICKS.treeHoverPulseSeconds, CLICKS.treeHoverStrength);
     }
+    // Пока идёт пир у бочонка — из крана льётся пена.
+    if (deps.isParty?.()) {
+      foamTimer -= dt;
+      if (foamTimer <= 0) {
+        foamTimer = PARTY.foamEvery;
+        spawnFoam(false);
+      }
+    } else {
+      foamTimer = 0;
+    }
+
     if (
       hovered?.kind === 'backlog' ||
       hovered?.kind === 'sound' ||
       hovered?.kind === 'market' ||
       hovered?.kind === 'pp20' ||
-      hovered?.kind === 'tariff'
+      hovered?.kind === 'tariff' ||
+      hovered?.kind === 'keg'
     ) {
       refreshTip();
     }

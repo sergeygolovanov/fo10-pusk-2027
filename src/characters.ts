@@ -51,6 +51,7 @@ export type ChibiPose =
   | 'dance'
   | 'panic'
   | 'faint'
+  | 'drink'
   | 'awe'
   | 'smug';
 
@@ -67,11 +68,15 @@ export interface ChibiRig {
   readonly item: THREE.Group | null;
   /** Кисть/валик для сцены покраски забора (у фронтендеров её заменяет основной предмет). */
   readonly paintItem: THREE.Group | null;
+  /** Пивная кружка для пасхалки «Все бухать!». */
+  readonly mugItem: THREE.Group | null;
   readonly eyeGroups: readonly THREE.Group[];
   /** Предмет в руке можно спрятать (письмо улетело в BACKLOG). */
   setItemVisible(visible: boolean): void;
   /** Режим покраски забора: основной предмет прячется, кисть/валик показываются. */
   setPaintMode(paint: boolean): void;
+  /** Пир у бочонка: инструменты прячутся, в руке появляется пивная кружка. */
+  setMugMode(on: boolean): void;
 }
 
 export interface CharacterBatch {
@@ -113,7 +118,7 @@ interface Pool {
 }
 
 const POOL_CAPACITY: Record<PartKind, number> = {
-  pbr: 1024,
+  pbr: 1280,
   metal: 256,
   unlit: 384,
 };
@@ -175,7 +180,8 @@ export function createCharacterBatch(): CharacterBatch {
     euler.set(rx, ry, rz);
     quaternion.setFromEuler(euler);
     const local = new THREE.Matrix4().compose(position, quaternion, scale);
-    const hiddenGroup = node === rig.item ? rig.item : node === rig.paintItem ? rig.paintItem : null;
+    const hiddenGroup =
+      node === rig.item ? rig.item : node === rig.paintItem ? rig.paintItem : node === rig.mugItem ? rig.mugItem : null;
     pool.parts.push({ rig, node, local, hiddenGroup });
     color.setHex(hex);
     pool.mesh.setColorAt(index, color);
@@ -272,6 +278,8 @@ export function createCharacterBatch(): CharacterBatch {
     const item = makeItem(itemName);
     const paintItem = makeItem(paintItemName);
     if (paintItem) paintItem.visible = false;
+    const mugItem = makeItem('mug');
+    if (mugItem) mugItem.visible = false;
 
     // Голова: пивот на шее.
     const head = new THREE.Group();
@@ -359,16 +367,28 @@ export function createCharacterBatch(): CharacterBatch {
       rightLeg,
       item,
       paintItem,
+      mugItem,
       eyeGroups,
       setItemVisible(visible: boolean): void {
         if (item) item.visible = visible;
       },
       setPaintMode(paint: boolean): void {
+        if (mugItem) mugItem.visible = false;
         if (paintItem) {
           paintItem.visible = paint;
           if (item) item.visible = !paint;
         } else if (item) {
           item.visible = true;
+        }
+      },
+      setMugMode(on: boolean): void {
+        if (mugItem) mugItem.visible = on;
+        if (on) {
+          if (item) item.visible = false;
+          if (paintItem) paintItem.visible = false;
+        } else {
+          if (item) item.visible = true;
+          if (paintItem) paintItem.visible = false;
         }
       },
     };
@@ -473,6 +493,13 @@ function buildHandItem(itemName: HandItem, holder: THREE.Group, add: AddBox, con
       add(holder, 'metal', light, 0.35, 0.35, 1.3, 0, 1.72, 0.4);
       add(holder, 'pbr', accent, 2.1, 0.8, 0.8, 0, 1.95, 1.05);
       break;
+    case 'mug':
+      // Пивная кружка: янтарное пиво, пенная шапка и ручка.
+      add(holder, 'pbr', PALETTE.gold, 1.5, 1.75, 1.1, 0, 0.95, 0);
+      add(holder, 'pbr', PALETTE.orange, 1.5, 0.5, 1.1, 0, 0.3, 0);
+      add(holder, 'pbr', PALETTE.cream, 1.7, 0.55, 1.3, 0, 1.95, 0);
+      add(holder, 'pbr', PALETTE.cream, 0.42, 1.15, 0.55, -1.0, 1.05, 0);
+      break;
     case 'none':
       break;
   }
@@ -517,6 +544,7 @@ function resetPose(rig: ChibiRig): void {
   rig.rightLeg.rotation.set(0, 0, 0);
   if (rig.item) rig.item.rotation.set(0, 0, 0);
   if (rig.paintItem) rig.paintItem.rotation.set(0, 0, 0);
+  if (rig.mugItem) rig.mugItem.rotation.set(0, 0, 0);
 }
 
 /** Наклон предмета в руке по оси X (основной предмет и кисть/валик вместе). */
@@ -760,6 +788,27 @@ export function applyPose(rig: ChibiRig, pose: ChibiPose, t: number): void {
       head.rotation.x = -0.1 + Math.sin(t * 11) * 0.1;
       head.rotation.z = Math.sin(t * 5.2) * 0.16;
       tiltItem(rig, 1.4);
+      break;
+    }
+    case 'drink': {
+      // Пир у бочонка: покачивается, поднимает кружку и отхлёбывает.
+      const cycle = (t * 0.85) % 1;
+      let raise: number;
+      if (cycle < 0.22) raise = easeInOut(cycle / 0.22);
+      else if (cycle < 0.58) raise = 1;
+      else if (cycle < 0.86) raise = 1 - easeInOut((cycle - 0.58) / 0.28);
+      else raise = 0;
+      body.position.y = Math.sin(t * 2.4) * 0.04;
+      body.position.x = Math.sin(t * 1.3) * 0.12;
+      body.rotation.z = Math.sin(t * 1.7) * 0.07;
+      body.rotation.x = 0.04 + raise * 0.1;
+      head.rotation.x = -0.03 + raise * 0.16 + Math.sin(t * 2.1) * 0.04;
+      head.rotation.z = Math.sin(t * 1.4) * 0.1;
+      rightArm.rotation.x = -1.15 - raise * 1.0;
+      rightArm.rotation.z = 0.32;
+      leftArm.rotation.x = -0.25 + Math.sin(t * 2.2) * 0.1;
+      leftArm.rotation.z = 0.24;
+      if (rig.mugItem) rig.mugItem.rotation.x = raise * 0.9;
       break;
     }
     case 'awe': {

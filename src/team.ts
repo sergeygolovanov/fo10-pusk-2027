@@ -17,7 +17,7 @@ import {
   type ChibiPose,
   type ChibiRig,
 } from './characters';
-import { FINALE, TEAM_TUNING, TEAMMATES, type HandItem, type RoleId, type TeammateConfig } from './data';
+import { FINALE, PARTY, TEAM_TUNING, TEAMMATES, type HandItem, type RoleId, type TeammateConfig } from './data';
 import { LAYOUT, TEAM_SPOTS } from './diorama/layout';
 import { createBlobShadowBatch } from './effects';
 import type { CycleMode, GameState } from './state';
@@ -46,6 +46,13 @@ export interface Team {
   setOverride(pose: ChibiPose, seconds: number, roles?: readonly RoleId[]): void;
   /** Разово удивить одного героя (в него попал снежок): поза на reactSeconds. */
   react(memberIndex: number, pose?: ChibiPose, seconds?: number): void;
+  /**
+   * Пасхалка «Все бухать!»: все бегут к пивному бочонку, пьют и празднуют seconds секунд,
+   * потом возвращаются к делам текущей фазы (смена фазы тоже прерывает пир).
+   */
+  startParty(seconds: number): void;
+  /** Идёт ли сейчас пир у бочонка. */
+  isParty(): boolean;
   dispose(): void;
 }
 
@@ -311,6 +318,27 @@ function launchSpot(index: number): { x: number; z: number } {
 /** Курс лица на запуске: к зрителю, у каждого свой лёгкий наклон. */
 function launchFaceYaw(actor: Actor): number {
   return TEAM_SPOTS.launch.yaw + (hash01(actor.index * 5.3 + 2) - 0.5) * 0.3;
+}
+
+/** 16 мест вокруг пивного бочонка для пасхалки «Все бухать!» (три дуги слева-спереди). */
+const PARTY_SPOTS: readonly { readonly x: number; readonly z: number }[] = TEAM_SPOTS.party.rows.flatMap((row, rowIndex) =>
+  row.angles.map((deg, slot) => {
+    const angle = (deg * Math.PI) / 180;
+    const radius = row.radius + (hash01(rowIndex * 17.3 + slot * 2.7 + 4.1) - 0.5) * 0.14;
+    return {
+      x: LAYOUT.beerKeg.x + Math.cos(angle) * radius,
+      z: LAYOUT.beerKeg.z + Math.sin(angle) * radius,
+    };
+  }),
+);
+
+function partySpot(index: number): { x: number; z: number } {
+  return PARTY_SPOTS[index % PARTY_SPOTS.length] ?? { x: LAYOUT.beerKeg.x - 2.4, z: LAYOUT.beerKeg.z + 1.2 };
+}
+
+/** Курс «лицом к бочонку» из точки (x, z). */
+function partyFaceYaw(actor: Actor): number {
+  return Math.atan2(LAYOUT.beerKeg.x - actor.x, LAYOUT.beerKeg.z - actor.z);
 }
 
 /**
@@ -1011,6 +1039,44 @@ function tickBreak(actor: Actor, dt: number): void {
   }
 }
 
+/** Пир у пивного бочонка: короткое ликование, рывок к своему месту и «пьём» лицом к бочонку. */
+function tickParty(actor: Actor, dt: number): void {
+  if (actor.state === 'react') {
+    actor.timer -= dt;
+    if (actor.timer <= 0) setState(actor, 'flee', 'run');
+    return;
+  }
+  if (actor.state === 'flee') {
+    if (actor.role === 'po') {
+      // PO спускается по лестнице из будки — идём по 3D-маршруту.
+      const wp = actor.path?.[actor.pathIndex];
+      if (!wp) {
+        actor.path = null;
+        actor.pathIndex = 0;
+        setState(actor, 'celebrate', 'drink');
+        return;
+      }
+      const climbing = Math.abs(wp.y - actor.y) > 0.6;
+      setState(actor, 'flee', climbing ? 'climb' : 'run');
+      const speed = climbing ? TEAM_TUNING.climbSpeed : TEAM_TUNING.partyRunSpeed;
+      if (moveToward(actor, wp.x, wp.y, wp.z, speed, dt, 0.12)) {
+        actor.pathIndex += 1;
+        if (!actor.path || actor.pathIndex >= actor.path.length) {
+          actor.path = null;
+          actor.pathIndex = 0;
+          setState(actor, 'celebrate', 'drink');
+        }
+      }
+      return;
+    }
+    if (followGroundPath(actor, TEAM_TUNING.partyRunSpeed, dt, 0.16)) {
+      setState(actor, 'celebrate', 'drink');
+    }
+    return;
+  }
+  turnToward(actor, partyFaceYaw(actor), dt);
+}
+
 function tickReady(actor: Actor, dt: number): void {
   if (actor.role === 'po' && inOffice(actor)) return;
   turnToward(actor, padYawFrom(actor.x, actor.z), dt, TEAM_TUNING.turnSpeed * 0.7);
@@ -1139,9 +1205,23 @@ export function createTeam(): Team {
   let lastMode: CycleMode | null = null;
   /** Пасхалка: временная поза поверх обычного поведения (танец, ликование). */
   let override: { readonly pose: ChibiPose; readonly roles: readonly RoleId[] | null; time: number } | null = null;
+  /** Пасхалка «Все бухать!»: пир у бочонка, пока time > 0. */
+  let party: { time: number } | null = null;
+
+  /** Завершает пир и возвращает инструменты; поведение фазы перезапустится из текущей точки. */
+  const stopParty = (): void => {
+    if (!party) return;
+    party = null;
+    for (const actor of actors) {
+      actor.path = null;
+      actor.rig.setMugMode(false);
+    }
+    lastMode = null;
+  };
 
   const update = (dt: number, state: Readonly<GameState>): void => {
     if (state.mode !== lastMode) {
+      if (party) stopParty();
       lastMode = state.mode;
       for (const actor of actors) enterMode(actor, state);
     }
@@ -1151,15 +1231,27 @@ export function createTeam(): Team {
     }
     const rate =
       state.mode === 'MAKING' || state.mode === 'REPAIR' ? state.speedMultiplier : 1;
+
+    if (party) {
+      party.time -= dt;
+      for (const actor of actors) tickParty(actor, dt);
+      if (party.time <= 0) {
+        stopParty();
+        lastMode = state.mode;
+        for (const actor of actors) enterMode(actor, state);
+      }
+    }
+
     for (const actor of actors) {
-      const ov = override && (override.roles === null || override.roles.includes(actor.role)) ? override : null;
-      if (!ov) tick(actor, dt, state, rate);
-      const reacting = actor.reactTime > 0;
+      const ov = !party && override && (override.roles === null || override.roles.includes(actor.role)) ? override : null;
+      if (!party && !ov) tick(actor, dt, state, rate);
+      const reacting = !party && actor.reactTime > 0;
       if (reacting) actor.reactTime = Math.max(0, actor.reactTime - dt);
-      actor.animTime += dt * rate;
+      actor.animTime += dt * (party ? 1 : rate);
       actor.rig.root.position.set(actor.x, actor.y, actor.z);
       actor.rig.root.rotation.y = actor.yaw;
-      applyPose(actor.rig, ov ? ov.pose : reacting ? actor.reactPose : actor.pose, actor.animTime);
+      const pose: ChibiPose = party ? actor.pose : ov ? ov.pose : reacting ? actor.reactPose : actor.pose;
+      applyPose(actor.rig, pose, actor.animTime);
       actor.member.position.set(actor.x, actor.y, actor.z);
       // Тень на снегу сжимается при подъёме по лестнице; в будке — на полу офиса.
       const onUpperFloor = actor.y > LAYOUT.officeFloorY - 0.4;
@@ -1175,7 +1267,29 @@ export function createTeam(): Team {
     members,
     update,
     setOverride(pose: ChibiPose, seconds: number, roles?: readonly RoleId[]): void {
+      if (party) stopParty();
       override = { pose, roles: roles && roles.length > 0 ? roles : null, time: seconds };
+    },
+    startParty(seconds: number): void {
+      if (party) return;
+      override = null;
+      for (const actor of actors) {
+        actor.reactTime = 0;
+        actor.rig.setMugMode(true);
+        const spot = partySpot(actor.index);
+        if (actor.role === 'po') {
+          actor.path = poOutPath(actor, spot.x, spot.z);
+          actor.pathIndex = 0;
+        } else {
+          setGroundTarget(actor, spot.x, spot.z);
+        }
+        actor.timer = PARTY.startDelay + hash01(actor.index * 3.7 + 1.1) * PARTY.startStagger;
+        setState(actor, 'react', actor.cfg.name === PARTY.heraldName ? 'cheer' : 'clap');
+      }
+      party = { time: seconds };
+    },
+    isParty(): boolean {
+      return party !== null;
     },
     react(memberIndex: number, pose: ChibiPose = 'awe', seconds = 1.2): void {
       const actor = actors[memberIndex];

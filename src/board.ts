@@ -4,7 +4,7 @@
  * Рядом — табличка «УСКОРЯЕМСЯ», загорается на ×2/×4.
  */
 import * as THREE from 'three';
-import { BOARD, PALETTE, TIMINGS } from './data';
+import { BOARD, BOARD_GRAFFITI, PALETTE, TIMINGS } from './data';
 import { LAYOUT } from './diorama/layout';
 import { createCanvasTexture } from './labels';
 import { finaleCaptionAt } from './finale';
@@ -376,6 +376,126 @@ function drawSpeedSign(
   ctx.fillText(s.text, w / 2, h / 2 + 2);
 }
 
+/** Обратная сторона табло: граффити разного цвета, размера и наклона на железе корпуса. */
+function drawGraffiti(ctx: CanvasRenderingContext2D, width: number, height: number): void {
+  const g = BOARD_GRAFFITI;
+  ctx.clearRect(0, 0, width, height);
+
+  // Тёмное железо корпуса с вертикальным градиентом.
+  const bg = ctx.createLinearGradient(0, 0, 0, height);
+  bg.addColorStop(0, '#27314a');
+  bg.addColorStop(0.45, g.background);
+  bg.addColorStop(1, '#131a29');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, width, height);
+
+  // Царапины и потёртости (детерминированно, чтобы рисунок не менялся при перерисовке).
+  let seed = 2027;
+  const rnd = (): number => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 0xffffffff;
+  };
+  ctx.strokeStyle = 'rgba(190, 210, 240, 0.07)';
+  ctx.lineWidth = 2;
+  for (let i = 0; i < 28; i += 1) {
+    const x = rnd() * width;
+    const y = rnd() * height;
+    const len = 24 + rnd() * 110;
+    const a = rnd() * Math.PI;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + Math.cos(a) * len, y + Math.sin(a) * len);
+    ctx.stroke();
+  }
+
+  // Болты по углам панели.
+  ctx.fillStyle = 'rgba(12, 18, 30, 0.85)';
+  for (const [bx, by] of [
+    [26, 26],
+    [width - 26, 26],
+    [26, height - 26],
+    [width - 26, height - 26],
+  ] as const) {
+    ctx.beginPath();
+    ctx.arc(bx, by, 8, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Каракули: звёздочки и стрелки.
+  for (const doodle of g.doodles) {
+    ctx.save();
+    ctx.translate(doodle.x, doodle.y);
+    ctx.rotate(doodle.angle);
+    ctx.strokeStyle = doodle.color;
+    ctx.lineWidth = Math.max(4, doodle.size * 0.16);
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    if (doodle.kind === 'star') {
+      ctx.beginPath();
+      for (let i = 0; i < 10; i += 1) {
+        const r = i % 2 === 0 ? doodle.size : doodle.size * 0.45;
+        const a = -Math.PI / 2 + (i * Math.PI) / 5;
+        const px = Math.cos(a) * r;
+        const py = Math.sin(a) * r;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.stroke();
+    } else {
+      ctx.beginPath();
+      ctx.moveTo(-doodle.size, 0);
+      ctx.lineTo(doodle.size, 0);
+      ctx.moveTo(doodle.size * 0.45, -doodle.size * 0.45);
+      ctx.lineTo(doodle.size, 0);
+      ctx.lineTo(doodle.size * 0.45, doodle.size * 0.45);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  // Надписи: тёмная обводка, свечение и заливка — как баллончиком.
+  for (const item of g.texts) {
+    ctx.save();
+    ctx.translate(item.x, item.y);
+    ctx.rotate(item.angle);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.lineJoin = 'round';
+    let size: number = item.size;
+    ctx.font = `${item.style} ${item.weight} ${size}px ${g.font}`;
+    const maxWidth = width - 110;
+    const measured = ctx.measureText(item.text).width;
+    if (measured > maxWidth) {
+      size = Math.floor((size * maxWidth) / measured);
+      ctx.font = `${item.style} ${item.weight} ${size}px ${g.font}`;
+    }
+    const textWidth = ctx.measureText(item.text).width;
+    ctx.lineWidth = size * 0.16;
+    ctx.strokeStyle = item.outline;
+    ctx.strokeText(item.text, 0, 0);
+    ctx.shadowColor = item.color;
+    ctx.shadowBlur = 14;
+    ctx.fillStyle = item.color;
+    ctx.fillText(item.text, 0, 0);
+    ctx.shadowBlur = 0;
+    // Потёки краски под буквами.
+    if (item.drip) {
+      ctx.fillStyle = item.color;
+      const baseY = size * 0.42;
+      for (const drip of [
+        { x: -textWidth * 0.3, w: size * 0.11, h: size * 0.5 },
+        { x: textWidth * 0.22, w: size * 0.09, h: size * 0.34 },
+      ]) {
+        ctx.beginPath();
+        ctx.roundRect(drip.x, baseY, drip.w, drip.h, drip.w / 2);
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+  }
+}
+
 export function createBoard(): BoardView {
   const group = new THREE.Group();
   group.name = 'board';
@@ -398,7 +518,11 @@ export function createBoard(): BoardView {
   const signCtx = signCanvas.getContext('2d');
   if (!signCtx) throw new Error('Canvas 2D context недоступен для таблички скорости');
 
-  const disposables: { dispose(): void }[] = [boardTexture, signTexture];
+  const graffitiTexture = createCanvasTexture(BOARD_GRAFFITI.width, BOARD_GRAFFITI.height, (ctx, w, h) => {
+    drawGraffiti(ctx, w, h);
+  });
+
+  const disposables: { dispose(): void }[] = [boardTexture, signTexture, graffitiTexture];
 
   const screenGeo = new THREE.PlaneGeometry(width, height);
   const screenMat = new THREE.MeshBasicMaterial({ map: boardTexture, toneMapped: false });
@@ -434,6 +558,15 @@ export function createBoard(): BoardView {
   const halfW = width / 2;
   const halfH = height / 2;
   addBox(width + 0.5, height + 0.5, 0.36, 0, 0, -0.16, backMat);
+  // Обратная сторона корпуса: граффити, видно при облёте диорамы сзади.
+  const graffitiGeo = new THREE.PlaneGeometry(width - 0.24, height - 0.24);
+  const graffitiMat = new THREE.MeshBasicMaterial({ map: graffitiTexture, toneMapped: false });
+  const graffiti = new THREE.Mesh(graffitiGeo, graffitiMat);
+  graffiti.name = 'board-graffiti';
+  graffiti.position.set(0, 0, -0.36);
+  graffiti.rotation.y = Math.PI;
+  group.add(graffiti);
+  disposables.push(graffitiGeo, graffitiMat);
   addBox(width + 0.7, 0.3, 0.5, 0, halfH + 0.12, -0.06, frameMat);
   addBox(width + 0.7, 0.3, 0.5, 0, -halfH - 0.12, -0.06, frameMat);
   addBox(0.3, height + 0.55, 0.5, -halfW - 0.12, 0, -0.06, frameMat);

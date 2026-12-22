@@ -349,6 +349,87 @@ export const BOARD = {
   },
 } as const;
 
+/**
+ * Граффити на обратной стороне табло: видно, если облететь диораму сзади.
+ * Надписи разного цвета, размера и наклона, как баллончиком по железу.
+ * x/y — центр текста в пикселях CanvasTexture 1024×512, angle — наклон в радианах.
+ */
+export const BOARD_GRAFFITI = {
+  width: 1024,
+  height: 512,
+  background: '#1b2334',
+  font: 'system-ui, "Segoe UI", Arial, sans-serif',
+  texts: [
+    {
+      text: 'Тут был Ваня!',
+      color: '#ff5d8f',
+      outline: '#4a0d25',
+      size: 68,
+      x: 300,
+      y: 95,
+      angle: -0.08,
+      style: 'italic',
+      weight: 900,
+      drip: true,
+    },
+    {
+      text: 'Тут был Миша',
+      color: '#7ee08a',
+      outline: '#123a1e',
+      size: 44,
+      x: 792,
+      y: 104,
+      angle: 0.06,
+      style: 'normal',
+      weight: 900,
+      drip: false,
+    },
+    {
+      text: 'Черенок Стаса правит миром',
+      color: '#ffd166',
+      outline: '#4a3200',
+      size: 56,
+      x: 512,
+      y: 246,
+      angle: -0.02,
+      style: 'italic',
+      weight: 900,
+      drip: false,
+    },
+    {
+      text: 'Спартак чемпион',
+      color: '#ff5d5d',
+      outline: '#ffffff',
+      size: 50,
+      x: 260,
+      y: 388,
+      angle: 0.04,
+      style: 'normal',
+      weight: 900,
+      drip: true,
+    },
+    {
+      text: 'Сфера - тормоз',
+      color: '#5cc8ff',
+      outline: '#0b3350',
+      size: 50,
+      x: 765,
+      y: 392,
+      angle: -0.05,
+      style: 'italic',
+      weight: 900,
+      drip: true,
+    },
+  ] as const,
+  /** Каракули: звёздочки и стрелки (x/y — центр, size — радиус или длина). */
+  doodles: [
+    { kind: 'star', x: 120, y: 196, size: 22, color: '#ff5d8f', angle: 0.35 },
+    { kind: 'star', x: 950, y: 315, size: 17, color: '#7ee08a', angle: -0.2 },
+    { kind: 'arrow', x: 548, y: 334, size: 50, color: '#ffd166', angle: -0.26 },
+    { kind: 'arrow', x: 604, y: 176, size: 32, color: '#5cc8ff', angle: 0.12 },
+  ] as const,
+} as const;
+
 /** Надписи на объектах диорамы (init.md §5, §10). Только здесь — в логике строк нет. */
 export const DIORAMA_TEXTS = {
   poScreenTitle: 'БОЛЬШИЕ БОССЫ',

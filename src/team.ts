@@ -320,17 +320,11 @@ function launchFaceYaw(actor: Actor): number {
   return TEAM_SPOTS.launch.yaw + (hash01(actor.index * 5.3 + 2) - 0.5) * 0.3;
 }
 
-/** 16 мест вокруг пивного бочонка для пасхалки «Все бухать!» (три дуги слева-спереди). */
-const PARTY_SPOTS: readonly { readonly x: number; readonly z: number }[] = TEAM_SPOTS.party.rows.flatMap((row, rowIndex) =>
-  row.angles.map((deg, slot) => {
-    const angle = (deg * Math.PI) / 180;
-    const radius = row.radius + (hash01(rowIndex * 17.3 + slot * 2.7 + 4.1) - 0.5) * 0.14;
-    return {
-      x: LAYOUT.beerKeg.x + Math.cos(angle) * radius,
-      z: LAYOUT.beerKeg.z + Math.sin(angle) * radius,
-    };
-  }),
-);
+/** 16 мест у пивного бочонка для пасхалки «Все бухать!» (четыре колонны слева от него). */
+const PARTY_SPOTS: readonly { readonly x: number; readonly z: number }[] = TEAM_SPOTS.party.spots.map((spot) => ({
+  x: LAYOUT.beerKeg.x + spot.dx,
+  z: LAYOUT.beerKeg.z + spot.dz,
+}));
 
 function partySpot(index: number): { x: number; z: number } {
   return PARTY_SPOTS[index % PARTY_SPOTS.length] ?? { x: LAYOUT.beerKeg.x - 2.4, z: LAYOUT.beerKeg.z + 1.2 };

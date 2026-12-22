@@ -236,7 +236,7 @@ export function createInteractions(deps: InteractionDeps): InteractionsView {
   // Снеговик: прокси прячется, пока он катится снежным комом и пока не встал обратно.
   boxProxy('snowman', 3.4, 3.6, 3.4, LAYOUT.snowman.x, 1.6, LAYOUT.snowman.z);
   const snowmanProxy = proxies[proxies.length - 1] ?? null;
-  // Пивной бочонок слева от офиса PO: настойчивые клики поднимают команду.
+  // Пивной бочонок у ворот «ФО10 →»: настойчивые клики поднимают команду.
   const kegSpot = LAYOUT.beerKeg;
   boxProxy('keg', 1.9, 2.9, 1.9, kegSpot.x, 1.35, kegSpot.z);
 

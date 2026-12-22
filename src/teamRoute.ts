@@ -89,7 +89,7 @@ const OBSTACLES: readonly Obstacle[] = [
   { kind: 'circle', x: LAYOUT.tree.x, z: LAYOUT.tree.z, r: 2.7 },
   // Постамент офиса PO (с лестницей).
   { kind: 'rect', minX: 10.9, maxX: 17.9, minZ: -16.5, maxZ: -10.3 },
-  // Пивной бочонок слева от офиса PO.
+  // Пивной бочонок у ворот «ФО10 →».
   { kind: 'circle', x: LAYOUT.beerKeg.x, z: LAYOUT.beerKeg.z, r: 1.15 },
   // Снеговик с руками-ветками.
   { kind: 'circle', x: LAYOUT.snowman.x, z: LAYOUT.snowman.z, r: 1.85 },

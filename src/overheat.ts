@@ -18,8 +18,8 @@ export interface OverheatView {
 
 export interface OverheatDeps {
   readonly team: Pick<Team, 'setOverride'>;
-  /** Показать каждому герою своё облачко (sayings.sayAll). */
-  readonly sayAll: (lines: readonly string[], seconds: number) => void;
+  /** Показать облачка с причитаниями (sayings.sayAll): count героев из списка lines. */
+  readonly sayAll: (lines: readonly string[], seconds: number, count?: number) => void;
   readonly onToast?: (text: string) => void;
   readonly audio?: AudioEngine;
 }
@@ -34,7 +34,11 @@ export function createOverheat(deps: OverheatDeps): OverheatView {
     held = 0;
     cooldown = OVERHEAT.cooldownSeconds;
     deps.team.setOverride('faint', OVERHEAT.collapseSeconds);
-    deps.sayAll(OVERHEAT.lines, OVERHEAT.lineSeconds);
+    // Не заваливаем экран облачками: причитают 4–5 случайных героев.
+    const min = Math.min(OVERHEAT.linesMin, OVERHEAT.linesMax);
+    const max = Math.max(OVERHEAT.linesMin, OVERHEAT.linesMax);
+    const count = min + Math.floor(Math.random() * (max - min + 1));
+    deps.sayAll(OVERHEAT.lines, OVERHEAT.lineSeconds, count);
     deps.audio?.boing();
     const toasts = OVERHEAT.toasts;
     deps.onToast?.(toasts[Math.floor(Math.random() * toasts.length)] ?? '');

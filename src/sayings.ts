@@ -21,10 +21,11 @@ export interface SayingsView {
   /** Сказать конкретную реплику (реакция на снежок): облачко живёт свой срок в любом режиме. */
   sayLine(memberIndex: number, text: string): void;
   /**
-   * Массовая реплика (ругань на чужаков, причитания при перегреве): каждый герой получает
-   * облачко с отдельной репликой из lines на seconds секунд; обычные облачка скрываются.
+   * Массовая реплика (ругань на чужаков, причитания при перегреве): герои получают облачка
+   * с отдельными репликами из lines на seconds секунд; count не задан — все герои,
+   * иначе случайная выборка из count человек. Обычные облачка на это время скрываются.
    */
-  sayAll(lines: readonly string[], seconds: number): void;
+  sayAll(lines: readonly string[], seconds: number, count?: number): void;
   update(dt: number, state: Readonly<GameState>): void;
   dispose(): void;
 }
@@ -180,10 +181,16 @@ export function createSayings(deps: SayingsDeps): SayingsView {
     }
 
     if (production) {
-      timer -= dt;
-      if (timer <= 0) {
-        speak();
-        timer = randomCooldown();
+      // Пока висят массовые облачка (ругань на чужаков, обморок от ×4), автоболтовня ждёт.
+      const massSpeaking = active.some((item) => burstPool.includes(item.bubble));
+      if (massSpeaking) {
+        timer = Math.max(timer, SAYINGS.cooldownMin);
+      } else {
+        timer -= dt;
+        if (timer <= 0) {
+          speak();
+          timer = randomCooldown();
+        }
       }
     }
 
@@ -199,11 +206,21 @@ export function createSayings(deps: SayingsDeps): SayingsView {
     sayLine(memberIndex: number, text: string): void {
       showBubble(memberIndex, text, true);
     },
-    sayAll(lines: readonly string[], seconds: number): void {
+    sayAll(lines: readonly string[], seconds: number, count?: number): void {
       if (lines.length === 0 || members.length === 0) return;
       // Массовая реплика перекрывает обычную болтовню, чтобы экран не был забит лишними облачками.
       hideAll();
-      while (burstPool.length < members.length) {
+      // Кого позвать: всех героев или случайную выборку из count человек.
+      const indices = members.map((_, index) => index);
+      const limit = count === undefined ? indices.length : Math.min(indices.length, Math.max(1, Math.floor(count)));
+      for (let i = indices.length - 1; i > 0; i -= 1) {
+        const j = Math.floor(Math.random() * (i + 1));
+        const a = indices[i] ?? 0;
+        indices[i] = indices[j] ?? 0;
+        indices[j] = a;
+      }
+      indices.length = limit;
+      while (burstPool.length < limit) {
         const bubble = createSpeechBubble();
         group.add(bubble.sprite);
         burstPool.push(bubble);
@@ -216,9 +233,9 @@ export function createSayings(deps: SayingsDeps): SayingsView {
         phrases[i] = phrases[j] ?? '';
         phrases[j] = a;
       }
-      members.forEach((_, index) => {
-        const phrase = phrases[index % phrases.length] ?? '';
-        showBubble(index, phrase, true, burstPool, seconds);
+      indices.forEach((memberIndex, k) => {
+        const phrase = phrases[k % phrases.length] ?? '';
+        showBubble(memberIndex, phrase, true, burstPool, seconds);
       });
     },
     update,

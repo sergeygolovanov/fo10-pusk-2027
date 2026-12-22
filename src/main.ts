@@ -243,7 +243,7 @@ sayAbove = interactions.toastAbove;
 // причитает про отпуск и выходные, а потом встаёт и работает дальше.
 const overheat = createOverheat({
   team,
-  sayAll: (lines, seconds) => sayings.sayAll(lines, seconds),
+  sayAll: (lines, seconds, count) => sayings.sayAll(lines, seconds, count),
   onToast: (text) => interactions?.toast(text),
   audio,
 });

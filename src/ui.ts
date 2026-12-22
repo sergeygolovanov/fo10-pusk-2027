@@ -4,12 +4,14 @@
  * персонажа и подсказки — в interactions.ts.
  */
 import type { AudioEngine } from './audio';
-import { POSTCARD, TEXTS } from './data';
+import { POSTCARD, SHARE, TEXTS } from './data';
 import { greeting } from './greeting';
 
 export interface UiOptions {
   /** Кнопка «📸 Открытка»: сохранить PNG-скриншот с подписью. */
   readonly onPostcard?: () => void;
+  /** Кнопка «🔗 Ссылка»: скопировать адрес открытки в буфер обмена. */
+  readonly onShare?: () => void;
 }
 
 export function createUi(root: HTMLElement, audio: AudioEngine, options: UiOptions = {}): void {
@@ -20,6 +22,7 @@ export function createUi(root: HTMLElement, audio: AudioEngine, options: UiOptio
     </header>
     <div class="hud hud--actions">
       <button type="button" class="hud-button sound-toggle" aria-pressed="false">🔇 Звук</button>
+      <button type="button" class="hud-button share-button">${SHARE.label}</button>
       <button type="button" class="hud-button postcard-button">${POSTCARD.label}</button>
     </div>
     <footer class="hud hud--keys" aria-label="Горячие клавиши">
@@ -42,6 +45,12 @@ export function createUi(root: HTMLElement, audio: AudioEngine, options: UiOptio
   button?.addEventListener('click', () => {
     audio.toggle();
   });
+
+  const share = root.querySelector<HTMLButtonElement>('.share-button');
+  if (share) {
+    share.setAttribute('aria-label', SHARE.ariaLabel);
+    share.addEventListener('click', () => options.onShare?.());
+  }
 
   const postcard = root.querySelector<HTMLButtonElement>('.postcard-button');
   if (postcard) {

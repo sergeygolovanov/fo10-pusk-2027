@@ -35,6 +35,7 @@ import { createRocket } from './rocket';
 import { createSayings } from './sayings';
 import { createScene } from './scene';
 import { createStoryScenes } from './scenes';
+import { createShare, type Share } from './share';
 import { createSnowballs } from './snowball';
 import { createSnowRoll } from './snowroll';
 import { GameStore, type CycleMode, type GameState } from './state';
@@ -53,9 +54,15 @@ const audio = createAudio();
 // draw calls считаем суммарно по всем проходам (композер сбрасывает счётчики каждый render).
 view.renderer.info.autoReset = false;
 
-// Открытка создаётся после взаимодействий (ей нужен тост), а кнопка — сразу.
+// Открытка и копирование ссылки создаются после взаимодействий (им нужен тост), а кнопки — сразу.
 let postcard: Postcard | null = null;
-createUi(overlay, audio, { onPostcard: () => postcard?.save() });
+let share: Share | null = null;
+createUi(overlay, audio, {
+  onPostcard: () => postcard?.save(),
+  onShare: () => {
+    void share?.copy();
+  },
+});
 // Заставка при каждом запуске: размытая сцена, вступление в духе «Звёздных войн»,
 // персональное приветствие при ?to=Имя.
 showIntro();
@@ -290,6 +297,11 @@ postcard = createPostcard({
   onSaved: (text) => interactions?.toast(text),
 });
 
+// «🔗 Ссылка»: копирует адрес открытки (с ?to=Имя) в буфер обмена.
+share = createShare({
+  onToast: (text) => interactions?.toast(text),
+});
+
 // Снегопад: объём зависит от пресета качества (этап 11).
 const snow = createSnow();
 snow.setCount(QUALITY_PRESET.snowCount);
@@ -431,6 +443,7 @@ if (import.meta.env.DEV) {
     deploy,
     overheat,
     party,
+    share,
   };
 }
 

@@ -60,6 +60,18 @@ export function showIntro(): void {
     story.appendChild(paragraph);
   });
   content.appendChild(story);
+
+  // Мелкая приписка внизу заставки (PPS).
+  const pps = document.createElement('p');
+  pps.className = 'intro__pps';
+  pps.textContent = INTRO.pps;
+  if (!reducedMotion) {
+    const ppsDelay = INTRO.paragraphsDelay + INTRO.paragraphs.length * INTRO.paragraphStagger;
+    pps.style.animationDelay = `${ppsDelay.toFixed(2)}s`;
+    pps.style.animationDuration = `${INTRO.paragraphAnimSeconds}s`;
+  }
+  content.appendChild(pps);
+
   root.appendChild(content);
 
   const skip = document.createElement('button');

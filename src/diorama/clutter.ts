@@ -1,7 +1,9 @@
 /**
  * Реквизит и пасхалки (init.md §5, §10): бочки, кабель, лопата, ящик с инструментом,
- * сугробы у «web2», плакат «Спринт 1 из 1», календарь «31.12» и burn-down.
+ * сугробы у «web2», плакат «Спринт 1 из 1», календарь «31.12», burn-down
+ * и пивной бочонок с краном за офисом PO.
  */
+import * as THREE from 'three';
 import { DIORAMA_TEXTS, PALETTE } from '../data';
 import { createCanvasTexture, drawLabel, type LabelStyle } from '../labels';
 import type { Voxel } from '../voxel';
@@ -199,4 +201,85 @@ export function buildClutter(kit: Kit): void {
     }
   });
   kit.labelMesh(burnTexture, 1.72, 1.15, burnX, 2.05, burnZ + 0.06);
+}
+
+/**
+ * Пивной бочонок с краном за офисом PO: пузатые деревянные клёпки, железные обручи,
+ * снег на крышке и латунный кран с деревянным рычагом. Видно, если облететь офис сзади.
+ */
+export function buildBeerKeg(kit: Kit): void {
+  const spot = LAYOUT.beerKeg;
+  const K = 0.24;
+  const list: Voxel[] = [];
+  /** Радиус бочонка по слоям (в вокселях): сужается к донышку и крышке. */
+  const radii = [2.5, 3.0, 3.3, 3.45, 3.5, 3.5, 3.45, 3.3, 3.0, 2.5] as const;
+  const hoopLayers = new Set([1, 3, 6, 8]);
+
+  for (let gy = 0; gy < radii.length; gy += 1) {
+    const r = radii[gy] ?? 2.4;
+    const isHoop = hoopLayers.has(gy);
+    const isLid = gy === radii.length - 1;
+    for (let dx = -3; dx <= 3; dx += 1) {
+      for (let dz = -3; dz <= 3; dz += 1) {
+        if (dx * dx + dz * dz > r * r) continue;
+        let color: number;
+        if (isHoop) {
+          color = gy === 1 || gy === 8 ? PALETTE.metal : PALETTE.metalDark;
+        } else if (isLid) {
+          color = (dx + dz) & 1 ? PALETTE.woodDark : PALETTE.wood;
+        } else {
+          // Клёпки: чередуем два оттенка дерева по кругу.
+          const angle = Math.atan2(dz, dx);
+          const stave = Math.floor(((angle + Math.PI) / (Math.PI * 2)) * 12);
+          color = stave % 2 === 0 ? PALETTE.wood : PALETTE.woodDark;
+        }
+        list.push({ x: dx, y: gy + 0.5, z: dz, color });
+      }
+    }
+  }
+  // Небольшая снежная шапка на крышке.
+  for (let dx = -1; dx <= 1; dx += 1) {
+    for (let dz = -1; dz <= 1; dz += 1) {
+      if (dx * dx + dz * dz > 1.4) continue;
+      list.push({ x: dx, y: radii.length + 0.5, z: dz, color: PALETTE.snow });
+    }
+  }
+
+  const keg = kit.voxels(list, K);
+  keg.name = 'beer-keg';
+  keg.position.set(spot.x, 0, spot.z);
+  keg.rotation.y = spot.yaw;
+
+  // Латунный кран на передней стенке (+Z в локальных координатах бочонка).
+  const brass = kit.matte(PALETTE.gold, 0.35, 0.65);
+  const woodHandle = kit.matte(PALETTE.woodDark, 0.85, 0.05);
+  const foam = kit.matte(PALETTE.cream, 0.7);
+  const addPart = (
+    material: THREE.Material,
+    w: number,
+    h: number,
+    d: number,
+    x: number,
+    y: number,
+    z: number,
+    rx = 0,
+  ): void => {
+    const geometry = new THREE.BoxGeometry(w, h, d);
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.position.set(x, y, z);
+    mesh.rotation.x = rx;
+    keg.add(mesh);
+    kit.track(() => {
+      mesh.removeFromParent();
+      geometry.dispose();
+    });
+  };
+  // Патрубок из бочки, вентиль, носик вниз, капля пены и деревянный рычаг сверху.
+  addPart(brass, 0.16, 0.16, 0.42, 0, 0.84, 0.99);
+  addPart(brass, 0.26, 0.26, 0.12, 0, 0.84, 0.86);
+  addPart(brass, 0.14, 0.26, 0.14, 0, 0.73, 1.2);
+  addPart(brass, 0.2, 0.07, 0.2, 0, 0.57, 1.2);
+  addPart(foam, 0.08, 0.1, 0.08, 0, 0.48, 1.2);
+  addPart(brass, 0.12, 0.08, 0.12, 0, 0.99, 0.9);
+  addPart(woodHandle, 0.1, 0.4, 0.12, 0, 1.12, 0.98, 0.5);
 }

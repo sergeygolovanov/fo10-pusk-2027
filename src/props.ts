@@ -7,7 +7,7 @@
  */
 import * as THREE from 'three';
 import { buildBase, buildRepairPad, buildSky } from './diorama/base';
-import { buildClutter } from './diorama/clutter';
+import { buildBeerKeg, buildClutter } from './diorama/clutter';
 import type { CollapseHandle } from './diorama/collapse';
 import { buildFence, type FenceHandle } from './diorama/fence';
 import { createKit } from './diorama/kit';
@@ -76,6 +76,7 @@ export function createDiorama(): Diorama {
   buildTeamPlate(kit);
   const snowman = buildSnowman(kit);
   buildClutter(kit);
+  buildBeerKeg(kit);
 
   return {
     group,

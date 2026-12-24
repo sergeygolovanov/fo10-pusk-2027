@@ -17,14 +17,14 @@ export interface CharacterDef {
   readonly accent: number;
 }
 
-/** 16 человек, 6 ролей (init.md §6). */
+/** 17 человек, 6 ролей (init.md §6). */
 export const CHARACTERS: readonly CharacterDef[] = [
   { id: 'po', role: 'PO', names: ['Влад'], color: 0x3b4a6b, accent: 0xe7c04a },
   { id: 'lead', role: 'Lead', names: ['Олеся'], color: 0x8a3b5c, accent: 0xf2d16b },
   {
     id: 'analyst',
     role: 'Аналитик',
-    names: ['Егор', 'Алёна', 'Лёша', 'Саша', 'Надя', 'Юля'],
+    names: ['Егор', 'Алёна', 'Лёша', 'Саша', 'Надя', 'Юля', 'Азат'],
     color: 0x3f7fa6,
     accent: 0x9ad1e8,
   },
@@ -39,7 +39,7 @@ export const CHARACTERS: readonly CharacterDef[] = [
   { id: 'frontend', role: 'Фронтендер', names: ['Слава', 'Антон'], color: 0x6b4aa0, accent: 0xeb7aa0 },
 ];
 
-/** Всего персонажей на сцене: 16. */
+/** Всего персонажей на сцене: 17. */
 export const PERSON_COUNT = CHARACTERS.reduce((sum, c) => sum + c.names.length, 0);
 
 /** Тайминги и пороги цикла (init.md §9.1), секунды при ×1. */
@@ -510,7 +510,8 @@ export type PersonStyle = Partial<Pick<ChibiConfig, 'girl' | 'beard' | 'hair' | 
 
 /**
  * Кастомные черты (ключи — русские имена персонажей):
- * девочки — Олеся, Маша, Алёна, Надя, Юля; бородатые — Лёша, Иван, Арц.
+ * девочки — Олеся, Маша, Алёна, Надя, Юля; бородатые — Лёша, Иван, Арц;
+ * Азат — темноволосый аналитик.
  */
 export const PERSON_STYLES: Readonly<Record<string, PersonStyle>> = {
   Олеся: { girl: true, hairstyle: 'long', hair: 0x8a4e2a },
@@ -521,6 +522,7 @@ export const PERSON_STYLES: Readonly<Record<string, PersonStyle>> = {
   Лёша: { beard: true, hair: 0x5e3b26 },
   Иван: { beard: true, hair: 0x4a3324 },
   Арц: { beard: true, hair: 0x5e3b26 },
+  Азат: { hair: 0x2c2233 },
 };
 
 /** Внешность ролей: цвета, головные уборы, аксессуары (init.md §6). */
@@ -609,7 +611,7 @@ export const ROLE_ITEMS: Record<RoleId, readonly HandItem[]> = {
   frontend: ['brush', 'roller'],
 };
 
-/** Конфиг одного из 16 персонажей: кто это и как выглядит. */
+/** Конфиг одного из 17 персонажей: кто это и как выглядит. */
 export interface TeammateConfig {
   readonly id: string;
   readonly role: RoleId;
@@ -619,7 +621,7 @@ export interface TeammateConfig {
   readonly look: ChibiConfig;
 }
 
-/** Все 16 персонажей команды из CHARACTERS, ROLE_LOOKS и PERSON_STYLES. */
+/** Все 17 персонажей команды из CHARACTERS, ROLE_LOOKS и PERSON_STYLES. */
 export const TEAMMATES: readonly TeammateConfig[] = CHARACTERS.flatMap((def) =>
   def.names.map((name, index) => ({
     id: `${def.id}-${index}`,

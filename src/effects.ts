@@ -425,7 +425,7 @@ export function createVoxelParticlePool(
   };
 }
 
-/** Пачка blob-теней одним InstancedMesh: все 16 персонажей — один draw call. */
+/** Пачка blob-теней одним InstancedMesh: все 17 персонажей — один draw call. */
 export function createBlobShadowBatch(count: number, radius = 1.45, opacity = 0.42): BlobShadowBatch {
   const texture = makeRadialTexture(
     [

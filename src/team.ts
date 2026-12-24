@@ -155,6 +155,7 @@ const ANALYST_HOMES: readonly { x: number; z: number }[] = [
   { x: -8.1, z: 8.0 },
   { x: 6.2, z: 8.6 },
   { x: -5.2, z: 16.4 },
+  { x: -11.8, z: 14.8 },
 ];
 
 function hash01(n: number): number {
@@ -238,7 +239,7 @@ function homeSpotFor(actor: { role: RoleId; roleIndex: number }): { x: number; z
  * выгнуты, разброс детерминированный.
  */
 function celebrateSpot(orderIndex: number): { x: number; z: number } {
-  const { front, back, right, toward } = TEAM_SPOTS.celebrate;
+  const { front, back, far, right, toward } = TEAM_SPOTS.celebrate;
   let bowS: number;
   let offsetS: number;
   let depthBase: number;
@@ -251,13 +252,20 @@ function celebrateSpot(orderIndex: number): { x: number; z: number } {
     const halfSpan = front.inner + (wing - 1) * front.spacing;
     offsetS = front.offset;
     depthBase = front.depth + front.bow * (bowS / halfSpan) ** 2;
-  } else {
+  } else if (orderIndex < front.order.length + back.count) {
     const slot = orderIndex - front.order.length;
     const half = (back.count - 1) / 2;
     bowS = (slot - half) * back.spacing;
     const halfSpan = half * back.spacing;
     offsetS = back.offset;
     depthBase = back.depth + back.bow * (bowS / halfSpan) ** 2;
+  } else {
+    // Третий ряд (17-й герой): один человек за спинами, чуть в стороне от центра.
+    const slot = orderIndex - front.order.length - back.count;
+    const half = Math.max(0, (far.count - 1) / 2);
+    bowS = (slot - half) * far.spacing;
+    offsetS = far.offset;
+    depthBase = far.depth;
   }
   const jitterS = (hash01(orderIndex * 3.1 + 7) - 0.5) * 0.12;
   const jitterD = (hash01(orderIndex * 5.7 + 2) - 0.5) * 0.14;
@@ -305,7 +313,7 @@ function fenceSpot(actor: Actor): { x: number; z: number } {
 function launchSpot(index: number): { x: number; z: number } {
   const { center, right, toward, rows } = TEAM_SPOTS.launch;
   const row = rows[index % rows.length] ?? rows[0];
-  const slot = (Math.floor(index / rows.length) + 4) % row.count;
+  const slot = (Math.floor(index / rows.length) + Math.floor(row.count / 2)) % row.count;
   const half = (row.count - 1) / 2;
   const halfSpan = half * row.spacing;
   const baseS = (slot - half) * row.spacing;
@@ -324,7 +332,7 @@ function launchFaceYaw(actor: Actor): number {
   return TEAM_SPOTS.launch.yaw + (hash01(actor.index * 5.3 + 2) - 0.5) * 0.3;
 }
 
-/** 16 мест у пивного бочонка для пасхалки «Все бухать!» (четыре колонны слева от него). */
+/** 17 мест у пивного бочонка для пасхалки «Все бухать!» (четыре колонны слева от него). */
 const PARTY_SPOTS: readonly { readonly x: number; readonly z: number }[] = TEAM_SPOTS.party.spots.map((spot) => ({
   x: LAYOUT.beerKeg.x + spot.dx,
   z: LAYOUT.beerKeg.z + spot.dz,

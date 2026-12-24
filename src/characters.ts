@@ -4,7 +4,7 @@
  * Позы (анимации) задаёт team.ts через группы рига: body, head, руки, ноги, предмет.
  */
 import * as THREE from 'three';
-import { CHARACTER_SCALE, PALETTE, type ChibiConfig, type HandItem, type Headgear } from './data';
+import { CHARACTER_SCALE, CLICKS, PALETTE, type ChibiConfig, type HandItem, type Headgear } from './data';
 
 const UNIT_BOX = new THREE.BoxGeometry(1, 1, 1);
 
@@ -52,6 +52,7 @@ export type ChibiPose =
   | 'panic'
   | 'faint'
   | 'drink'
+  | 'jump'
   | 'awe'
   | 'smug';
 
@@ -809,6 +810,24 @@ export function applyPose(rig: ChibiRig, pose: ChibiPose, t: number): void {
       leftArm.rotation.x = -0.25 + Math.sin(t * 2.2) * 0.1;
       leftArm.rotation.z = 0.24;
       if (rig.mugItem) rig.mugItem.rotation.x = raise * 0.9;
+      break;
+    }
+    case 'jump': {
+      // Клик по герою: короткий радостный подскок с поднятыми руками.
+      // t — время с начала подскока (сек, реальное).
+      const k = Math.min(1, Math.max(0, t / CLICKS.heroJumpSeconds));
+      const hop = Math.sin(k * Math.PI);
+      body.position.y = hop * CLICKS.heroJumpHeight;
+      body.rotation.x = 0.04 - hop * 0.08;
+      body.rotation.z = Math.sin(k * Math.PI * 2) * 0.08;
+      leftArm.rotation.x = -0.3 - hop * 2.1;
+      leftArm.rotation.z = 0.35 + hop * 0.3;
+      rightArm.rotation.x = -0.3 - hop * 2.1;
+      rightArm.rotation.z = -0.35 - hop * 0.3;
+      leftLeg.rotation.x = hop * 0.35;
+      rightLeg.rotation.x = -hop * 0.35;
+      head.rotation.x = -hop * 0.18;
+      uprightItem(rig);
       break;
     }
     case 'awe': {

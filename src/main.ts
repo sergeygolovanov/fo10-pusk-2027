@@ -245,6 +245,8 @@ interactions = createInteractions({
   getState: () => store.state,
   audio,
   onMemberClick: (memberIndex) => {
+    // Клик по герою: короткий подскок и реплика (или старт пира «Все бухать!»).
+    team.jump(memberIndex);
     const started = party.pokeMember(memberIndex);
     if (!started) sayings.say(memberIndex);
   },

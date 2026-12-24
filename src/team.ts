@@ -17,7 +17,7 @@ import {
   type ChibiPose,
   type ChibiRig,
 } from './characters';
-import { FINALE, PARTY, TEAM_TUNING, TEAMMATES, type HandItem, type RoleId, type TeammateConfig } from './data';
+import { CLICKS, FINALE, PARTY, TEAM_TUNING, TEAMMATES, type HandItem, type RoleId, type TeammateConfig } from './data';
 import { LAYOUT, TEAM_SPOTS } from './diorama/layout';
 import { createBlobShadowBatch } from './effects';
 import type { CycleMode, GameState } from './state';
@@ -46,6 +46,8 @@ export interface Team {
   setOverride(pose: ChibiPose, seconds: number, roles?: readonly RoleId[]): void;
   /** Разово удивить одного героя (в него попал снежок): поза на reactSeconds. */
   react(memberIndex: number, pose?: ChibiPose, seconds?: number): void;
+  /** Клик по герою: короткий радостный подскок (вне пира и override). */
+  jump(memberIndex: number): void;
   /**
    * Пасхалка «Все бухать!»: все бегут к пивному бочонку, пьют и празднуют seconds секунд,
    * потом возвращаются к делам текущей фазы (смена фазы тоже прерывает пир).
@@ -96,6 +98,8 @@ interface Actor {
   /** Разовое удивление от снежка: сколько секунд ещё играть позу и какую. */
   reactTime: number;
   reactPose: ChibiPose;
+  /** Клик по герою: время с начала подскока (сек, реальное); -1 — не прыгает. */
+  jumpTime: number;
 }
 
 const PAD = LAYOUT.repairPad;
@@ -1187,6 +1191,7 @@ export function createTeam(): Team {
       pathIndex: 0,
       reactTime: 0,
       reactPose: 'awe',
+      jumpTime: -1,
     };
     actors.push(actor);
     members.push(member);
@@ -1241,11 +1246,25 @@ export function createTeam(): Team {
       if (!party && !ov) tick(actor, dt, state, rate);
       const reacting = !party && actor.reactTime > 0;
       if (reacting) actor.reactTime = Math.max(0, actor.reactTime - dt);
+      // Подскок от клика идёт в реальном времени (не ускоряется множителем ×2/×4).
+      const jumping = !party && !ov && actor.jumpTime >= 0;
+      if (jumping) {
+        actor.jumpTime += dt;
+        if (actor.jumpTime >= CLICKS.heroJumpSeconds) actor.jumpTime = -1;
+      }
       actor.animTime += dt * (party ? 1 : rate);
       actor.rig.root.position.set(actor.x, actor.y, actor.z);
       actor.rig.root.rotation.y = actor.yaw;
-      const pose: ChibiPose = party ? actor.pose : ov ? ov.pose : reacting ? actor.reactPose : actor.pose;
-      applyPose(actor.rig, pose, actor.animTime);
+      let pose: ChibiPose;
+      let poseTime = actor.animTime;
+      if (party) pose = actor.pose;
+      else if (ov) pose = ov.pose;
+      else if (jumping) {
+        pose = 'jump';
+        poseTime = Math.max(0, actor.jumpTime);
+      } else if (reacting) pose = actor.reactPose;
+      else pose = actor.pose;
+      applyPose(actor.rig, pose, poseTime);
       actor.member.position.set(actor.x, actor.y, actor.z);
       // Тень на снегу сжимается при подъёме по лестнице; в будке — на полу офиса.
       const onUpperFloor = actor.y > LAYOUT.officeFloorY - 0.4;
@@ -1262,6 +1281,7 @@ export function createTeam(): Team {
     update,
     setOverride(pose: ChibiPose, seconds: number, roles?: readonly RoleId[]): void {
       if (party) stopParty();
+      for (const actor of actors) actor.jumpTime = -1;
       override = { pose, roles: roles && roles.length > 0 ? roles : null, time: seconds };
     },
     startParty(seconds: number): void {
@@ -1269,6 +1289,7 @@ export function createTeam(): Team {
       override = null;
       for (const actor of actors) {
         actor.reactTime = 0;
+        actor.jumpTime = -1;
         actor.rig.setMugMode(true);
         const spot = partySpot(actor.index);
         if (actor.role === 'po') {
@@ -1290,6 +1311,12 @@ export function createTeam(): Team {
       if (!actor) return;
       actor.reactPose = pose;
       actor.reactTime = Math.max(actor.reactTime, seconds);
+    },
+    jump(memberIndex: number): void {
+      const actor = actors[memberIndex];
+      if (!actor || party || override) return;
+      actor.jumpTime = 0;
+      actor.reactTime = 0;
     },
     dispose(): void {
       batch.dispose();
